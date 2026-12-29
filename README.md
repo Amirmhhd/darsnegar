@@ -6,9 +6,11 @@
 مطالعه» می‌سازد تا به Muse بدهید و خلاصهٔ نکات مهم را بگیرید. هیچ صدایی از
 کامپیوتر شما بیرون نمی‌رود.
 
-> **Status: v0.1, in development. Not yet tested on Amir's PC.** Until it has
-> been loaded unpacked and run through a real class tab, treat every claim
-> below as "built to do this", not "proven to do this".
+> **Status: v0.1.0 works on Amir's PC** (confirmed 2026-12-29: live
+> transcription, flags, slides, and export all working). **v0.2.0 is
+> unreleased** — it adds the Muse bridge and optimizer work described below;
+> treat v0.2 claims as "built to do this" until Amir runs the bridge test
+> matrix in [docs/TEST-PLAN.md](docs/TEST-PLAN.md) on his machine.
 
 ## What it is
 
@@ -27,6 +29,11 @@ A Chrome extension (Manifest V3) that sits in your online-class tab and:
 4. **Exports a study pack** after class: Markdown + JSON transcript with
    timestamps and flags, plus the slide images as files, and a ready-made
    "copy for Muse" prompt.
+5. **(v0.2, optional, off by default) Mirrors the live session into the
+   class page** as one element, `#darsnegar-bridge`, so Muse in the browser
+   — which cannot see inside the extension — can read the live transcript
+   tail and ⭐ flagged moments from the page DOM or a screenshot, during
+   class. See [Muse bridge](#claude-bridge-v02-optional) below.
 
 ## Why
 
@@ -68,7 +75,11 @@ flowchart LR
     PANEL -->|"study pack: .md + .json + slide files"| CLAUDE
 ```
 
-Details, lifecycle traps, and storage schema: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+In v0.2 the service worker also pushes a capped copy of the live state
+(status, ⭐ flags, transcript tail, partial) into `#darsnegar-bridge` in the
+class tab, at most twice a second, when the bridge is enabled. Details,
+lifecycle traps, and storage schema: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Bridge design: [docs/MUSE-BRIDGE.md](docs/MUSE-BRIDGE.md).
 ASR/model integration: [docs/asr-integration.md](docs/asr-integration.md).
 Privacy and permissions: [docs/PRIVACY.md](docs/PRIVACY.md).
 Testing: [docs/TEST-PLAN.md](docs/TEST-PLAN.md).
@@ -117,15 +128,60 @@ model stay.
    images, or **Copy for Muse** and paste it into your Muse with the
    slide files attached. Ask for the important points and exam flags.
 
+## Muse bridge (v0.2, optional)
+
+Muse driving your browser can't see the side panel or the extension's
+storage — but it can read the class page and screenshot it. The bridge puts
+a small live view of the session into the page itself: one element,
+`#darsnegar-bridge`, with recording status/elapsed time, ⭐ flagged moments
+with timestamps, a capped tail of recent transcript, and the live partial
+line, as readable text plus a JSON block (`#darsnegar-bridge-data`).
+
+**Modes** (panel setting «پل موزه», applied live, persisted):
+
+- **Off** (خاموش) — nothing is injected. **This is the default.**
+- **Hidden** (پنهان) — DOM only, invisible on screen. Muse must read the
+  element; a screenshot shows nothing.
+- **Pill** (نشان کوچک) — tiny corner badge (● recording, elapsed, ⭐ count).
+  Screenshot-readable at a glance; DOM still carries the full tail.
+- **Overlay** (پنل روی صفحه) — readable panel on the page: status, ⭐ list,
+  transcript tail, live partial. Settings: size S/M/L, corner, opacity,
+  font size, and toggles for partial/flags/recent sections. It doesn't
+  block class clicks (`pointer-events: none` by default).
+
+**Using it with Muse:** enable a mode, start recording, then click
+**Copy for Muse** in the bridge section and paste the instruction block to
+Muse in the browser. It tells Muse to read `#darsnegar-bridge-data`, check
+the freshness timestamp, treat absence of the element as "not recording",
+and draft answers for you to send yourself — never post or speak as you.
+DOM reading (hidden/pill/overlay) gives exact text and timestamps;
+screenshot reading (pill/overlay) gives status at a glance — combine both
+with Muse's own view of slides/chat, which the extension deliberately does
+not scrape.
+
+**Read this before enabling:** any script on the class page can read the
+bridge element — the platform and anything it embeds included. Exposure is
+capped (tail + flags only, never the full transcript, audio, slides, or
+URL/tokens), the element is removed on Stop, and nothing is written to page
+storage. A visible pill/overlay also shows if you share your screen, is
+detectable by DOM-scanning proctoring tools, and **can appear in
+DarsNegar's own slide screenshots** (photobomb) and thus in the study pack —
+hidden mode avoids all three. Full details:
+[docs/PRIVACY.md](docs/PRIVACY.md) and
+[docs/MUSE-BRIDGE.md](docs/MUSE-BRIDGE.md).
+
 ## Privacy, in one paragraph
 
 Everything runs on your machine. Audio is transcribed locally by the WASM
 model and is never uploaded or even saved to disk — only the resulting text,
 flags, and slide screenshots are stored, in the extension's local IndexedDB.
-The **only** network request the extension makes is downloading the model
-pack once from Hugging Face (`TelegramMessenger/TinyASR`) on first run.
-There is no analytics, no account, no telemetry. Full details, including why
-each permission exists: [docs/PRIVACY.md](docs/PRIVACY.md).
+The **only** network request the extension itself makes is downloading the
+model pack once from Hugging Face (`TelegramMessenger/TinyASR`) on first
+run. There is no analytics, no account, no telemetry. The one deliberate
+exception is the optional v0.2 Muse bridge (above, off by default): it puts
+a capped transcript tail into the class page's DOM, where page scripts can
+read it. Full details, including why each permission exists:
+[docs/PRIVACY.md](docs/PRIVACY.md).
 
 ## Honest limits
 
@@ -143,20 +199,35 @@ each permission exists: [docs/PRIVACY.md](docs/PRIVACY.md).
   transcript, so a misheard امتحان can be missed, and a casual "مهم نیست"
   can be flagged. The context sentences are kept so you/Muse can judge.
 - **The extension alone can't talk to Muse.** v0.1 exports the study pack;
-  you hand it over after class. Live drafting is phase 2 (below).
-- **Untested on Amir's PC until he loads it unpacked** and runs the test in
-  [docs/TEST-PLAN.md](docs/TEST-PLAN.md).
+  you hand it over after class. The v0.2 bridge narrows the gap — Muse in
+  the browser reads the live tail/flags from the page — but it is still
+  Muse reading a capped mirror, not a live channel into the extension, and
+  it only works while the class tab is the one you invoked DarsNegar on.
+  Cross-origin navigation (e.g. LMS → Skyroom redirect) pauses the bridge
+  and slide capture until you click the icon again; transcription continues.
+- **Bridge visibility cuts both ways.** Hidden mode is invisible in
+  screenshots (DOM read only); pill/overlay are screenshot-readable but
+  visible on screen-share, detectable, and can photobomb slide screenshots.
+  Fullscreen class video hides pill/overlay (the element is not in the
+  fullscreen subtree); hidden/DOM mode still works.
+- **v0.1.0 is proven on Amir's PC; v0.2.0 is not yet.** Bridge and optimizer
+  changes need the matrix in [docs/TEST-PLAN.md](docs/TEST-PLAN.md) on his
+  machine before they're called working.
 
 ## Roadmap
 
-- **v0.1 (now):** live Persian transcription, keyword flags, deduplicated
-  slides, study-pack export.
-- **Phase 2:** Muse in the loop *during* class — the panel shows a drafted
-  answer/suggestion when the teacher asks something, based on the live
-  transcript and current slide. **Suggestion only: Amir reads it and sends
-  it himself. The extension never auto-posts, auto-sends, or speaks.**
-- Later ideas, only if v0.1 proves itself in real classes: better flag
-  ranking (negation handling), per-course keyword lists, session search.
+- **v0.1.0 (shipped, works on Amir's PC):** live Persian transcription,
+  tiered phrase flags (including sneaky hints like «داشته باشید برای سوالات
+  دیگه»), deduplicated slides + important-moment screenshots, AI-readable
+  study-pack export.
+- **v0.2.0 (unreleased):** Muse bridge (above) so Muse in the browser can
+  follow the class live; optimizer work (adaptive slide cadence — backoff
+  on duplicate slides — and reduced heartbeat/storage churn). **Suggestion
+  only, as always: Muse drafts, Amir reads and sends it himself. The
+  extension never auto-posts, auto-sends, or speaks.**
+- Later ideas: tier-3 attention moments surfaced in panel/bridge, better
+  flag ranking (negation handling), per-course keyword lists, session
+  search.
 
 ## Credits and licenses
 

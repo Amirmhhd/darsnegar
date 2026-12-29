@@ -5,6 +5,10 @@ first run includes the model download). **Part B** is developer checks.
 Nothing is called "working" until Part A passes on Amir's machine — a green
 build or a test on someone else's Chrome doesn't count.
 
+**Status:** Part A passed for v0.1.0 — Amir confirmed on 2026-12-29 that
+every feature works great on his PC. v0.2.0 (Muse bridge + optimizer) is
+unreleased and unproven until **Part A2** below passes on his machine.
+
 ## Part A — Amir's device test (Windows Chrome)
 
 ### Before you start
@@ -73,6 +77,83 @@ build or a test on someone else's Chrome doesn't count.
 - Don't send a real class transcript/screenshots unless you want to; the
   test-video results are enough.
 
+## Part A2 — Amir's bridge test (v0.2, about 10 minutes)
+
+Only after loading the v0.2 build unpacked (README → Install; reload the
+extension card after replacing files). Use a Persian lecture video tab
+(Aparat/YouTube) first, not a real class. Keep Muse in the browser handy
+for steps 3–4. The bridge is **off by default** — step 1 proves that.
+
+1. **Default off.** Start recording with bridge settings untouched. Ask
+   Muse in the browser (or check DevTools → Elements) whether
+   `#darsnegar-bridge` exists in the page. It must **not**. Stop.
+2. **Hidden DOM read.** Panel → «پل موزه» → mode **پنهان**. Read the Persian
+   warning under the setting — it should plainly say the class site can see
+   the text too. Start recording, play speech for ~1 minute, trigger a flag
+   (⭐ button or `Alt+M` is fine). Nothing should be visible on the page.
+   Click **Copy for Muse**, paste to Muse in the browser, and ask: "What
+   is the recording status, elapsed time, and last ⭐ moment?" Muse should
+   answer from `#darsnegar-bridge-data` with a fresh timestamp, matching
+   the panel. Screenshot the page: no bridge visible anywhere.
+3. **Pill.** Switch mode to **نشان کوچک** mid-recording (no restart). A
+   small corner badge appears (●, elapsed, ⭐ count) and updates. Muse
+   screenshot: badge legible. Class clicks still work everywhere,
+   including under/near the badge.
+4. **Overlay screenshot.** Switch to **پنل روی صفحه**; try sizes S/M/L, two
+   corners, opacity low/high. Overlay shows status, ⭐ list, recent tail,
+   live partial, updating without flicker; Persian text renders correctly
+   (joined letters, RTL). Click through it (chat box / video controls
+   under it must still work). Muse screenshot: overlay readable. Then
+   export the study pack after Stop and check the slide images: note
+   whether the overlay photobombed them (expected in visible modes unless
+   hide-before-capture shipped — either way, report what you see).
+5. **Stop removal.** With any bridge mode on and recording, click **Stop**.
+   Element must be gone: Muse reports `#darsnegar-bridge` absent, pill/
+   overlay disappears immediately, and a fresh screenshot shows a clean
+   page. Repeat with bridge toggled **off mid-recording**: element removed
+   at toggle, recording/transcript continue unaffected.
+6. **Cross-origin navigation.** Recording with bridge on, navigate the class
+   tab to a different origin (e.g. video site → a news site, or simulate
+   LMS → Skyroom). Expected: transcription continues, bridge + slides pause
+   with a plain Persian "click the DarsNegar icon" hint, no error spam.
+   Click the icon on the new page: bridge element returns with current
+   state, slides resume. Same-origin reload instead: bridge returns on its
+   own after the page loads.
+7. **Mute / redirect regressions.** (a) Mute the tab, then Start: panel
+   warns, transcript still works, tab stays muted (DarsNegar must not
+   unmute into your speakers); unmute mid-recording → sound returns.
+   (b) Start on a tab with no audible speech: "no audio yet" hint, not a
+   silent fake-recording. (c) If your class flow redirects (LMS → Skyroom/
+   BBB), run one real join with bridge hidden: confirm step 6 behavior on
+   the real platform.
+8. **Adaptive cadence sanity.** Static slide/video frame for ~3 minutes:
+   slide thumbnails stay few (no duplicate flood), panel clock/lag still
+   update smoothly. Then change the slide/picture: new thumbnail within
+   ~8–30 s. Trigger ⭐/`Alt+M`: important-moment screenshot still lands
+   immediately (cadence backoff must not delay it). Note roughly how warm/
+   loud the laptop fan is vs v0.1, if noticeably different.
+9. **Fullscreen note.** Fullscreen the video with pill/overlay on: badge/
+   panel expected to disappear (known limit), hidden/DOM read still works.
+   Exit fullscreen: visual returns.
+
+### A2 success looks like
+
+- [ ] Bridge absent by default; present only after enabling + Start.
+- [ ] Hidden: invisible in screenshot, Muse reads status/flags/tail from
+      DOM correctly and freshness is live.
+- [ ] Pill/overlay: legible in screenshot, settings apply live, clicks
+      pass through, Persian renders joined/RTL.
+- [ ] Stop (and toggle-off) removes the element immediately, every time.
+- [ ] Cross-origin nav pauses bridge+slides with a clear hint; icon click
+      restores; transcript never stops.
+- [ ] Muted tab stays muted; no-audio start warns plainly.
+- [ ] Static slide → few thumbnails; slide change + ⭐ shot still prompt.
+- [ ] Exported slides checked for overlay photobomb; result reported.
+
+Send back failures like Part A: step number, expected vs seen, panel
+screenshot, and — for bridge reads — exactly what Muse answered vs what
+the panel showed. Don't send a real class transcript unless you want to.
+
 ## Part B — developer checks
 
 ### Load and reload
@@ -113,11 +194,18 @@ consoles. Check all of them before saying "no errors".
       succeeds, no corrupt cache.
 - [ ] **Network audit:** DevTools Network across panel/offscreen/worker for
       a full session: the *only* requests are the one-time model fetch to
-      Hugging Face hosts. Nothing during recording.
+      Hugging Face hosts. Nothing during recording. Bridge updates are
+      extension→page messages, never network requests.
 - [ ] **Slides:** static slide for 2 min → 1 kept image, not 15. Slide
-      change → new image within ~8 s. Tab switch → no screenshot of the
-      other tab, no quota errors in SW console. Cross-origin navigation in
-      class tab → slides pause with message, transcript unaffected.
+      change → new image within ~8 s (v0.2 adaptive cadence: up to ~30 s
+      after a long duplicate streak; flagged/manual shots still immediate).
+      Tab switch → no screenshot of the other tab, no quota errors in SW
+      console. Cross-origin navigation in class tab → slides pause with
+      message, transcript unaffected.
+- [ ] **Adaptive cadence (v0.2):** duplicate streak backs periodic capture
+      off 8→16→30 s and resets on change/flag/manual mark; important-moment
+      timing unchanged; heartbeat persists/broadcasts at most every ~10 s
+      plus transitions, panel clock still smooth, SW stays alive.
 - [ ] **Flags:** play/speak sentences with امتحان، حتما (without ً),
       سوال vs سؤال, ZWNJ variants (میان‌ترم / میان ترم) → flagged with
       context; a sentence with no keyword → not flagged.
@@ -145,4 +233,23 @@ consoles. Check all of them before saying "no errors".
 - [ ] **CSP:** shipped manifest CSP exactly; WASM loads, worker + worklet
       load, model fetch allowed, no CSP violations in any console.
 - [ ] **Permissions:** manifest permissions match `docs/PRIVACY.md` table
-      exactly — no extras (`tabs`, `<all_urls>`, `scripting`) crept in.
+      exactly. v0.2 adds exactly `scripting` and nothing else — no `tabs`,
+      no `<all_urls>`, no declared `content_scripts`, host permissions
+      still Hugging Face only.
+- [ ] **Bridge lifecycle (v0.2):** default off = zero injection; enable
+      mid-recording injects, disable removes immediately; Stop/finalize/
+      tab-close/toggle-off remove element + disconnect (incl.
+      stop-while-port-dead and SW restart); double Start / SW restart never
+      stacks two elements or ports; same-origin reload reinjects,
+      cross-origin pauses with one hint and no error spam; SPA node-wipe
+      re-attach is throttled/capped, no mutation loop; injection failure
+      (chrome://, PDF viewer, file:// without toggle) is non-fatal with a
+      plain notice and recording continues.
+- [ ] **Bridge payload (v0.2):** caps enforced (flags/recent/partial/total
+      size), no source URL/title/tokens/settings in payload, `textContent`
+      only (grep bridge code: no `innerHTML`), `<`/`</script>` in
+      transcript cannot break the JSON block, updates ≤2/s with flags
+      prompt, settings validated against allowlists before reaching
+      DOM/CSS, hidden mode absent from screenshot but present in DOM,
+      visible modes legible in screenshot and absent from exported slides
+      in the chosen default mode (photobomb check).

@@ -154,3 +154,46 @@ button.primary.recording { color: #fff; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* Level meter via transform (no layout at 4 writes/s). RTL: grows from
+   the inline-start edge, which is the right side here. */
+#level-fill {
+  width: 100%;
+  transform: scaleX(0);
+  transform-origin: right center;
+  transition: transform 120ms linear;
+}
+
+/* --- Muse bridge settings --- */
+#bridge-box {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 12px 0;
+}
+#bridge-box h2 { font-size: 15px; margin: 0 0 4px; }
+#bridge-status { font-weight: 700; color: var(--fg); }
+#bridge-modes { border: none; margin: 8px 0; padding: 0; }
+#bridge-modes legend { font-size: 13px; color: var(--muted); padding: 0; margin-bottom: 4px; }
+.bridge-mode {
+  display: flex; gap: 8px; align-items: flex-start;
+  padding: 6px 8px; border-radius: 8px; cursor: pointer; color: var(--fg);
+}
+.bridge-mode:hover { background: var(--bg); }
+.bridge-mode input { margin-top: 6px; accent-color: var(--accent-bg); flex: none; }
+.bridge-mode strong { display: block; font-size: 14px; }
+.bridge-mode small {
+  display: block; color: var(--muted); font-size: 12px; line-height: 1.7;
+  unicode-bidi: plaintext;
+}
+.bridge-toggle {
+  display: flex; gap: 8px; align-items: center;
+  padding: 4px 8px; cursor: pointer; color: var(--fg); font-size: 14px;
+}
+.bridge-toggle input { accent-color: var(--accent-bg); }
+#bridge-opacity { width: 100%; accent-color: var(--accent-bg); margin: 4px 0 8px; }
+#bridge-warning {
+  background: var(--notice-bg); border-radius: 8px;
+  padding: 8px 10px; line-height: 1.8; unicode-bidi: plaintext;
+}
