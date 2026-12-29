@@ -3,6 +3,28 @@
 Plain record of what shipped and what is still unproven. A version is only
 "working" after Amir runs it on his PC; unreleased entries say so.
 
+## v0.2.1 — unreleased
+
+Bridge accessibility fix. **Not yet tested on Amir's PC** — the coworker
+Muse re-check (does it now see the status region?) is the gate.
+
+### Fixed
+
+- **Bridge invisible to Muse in the browser (v0.2.0 field report):** the
+  coworker Muse reads the page as accessibility/text, not raw DOM, so the
+  v1 contract's `<script type="application/json">` block, `data-*`
+  attributes, and `aria-hidden`/`display:none`-style hiding were stripped
+  from its view — the bridge effectively did not exist for it. DOM
+  contract **v1.1** (`docs/MUSE-BRIDGE.md`): host appended to
+  `document.body`, screen-reader-only CSS (1×1 px, clipped, still in the
+  accessibility tree), `role="status"` + `aria-live="polite"`, readable
+  text first, and the JSON as plain text in a `<pre>` — no script element.
+  Panel Copy-for-Muse text updated to point Muse at the accessibility
+  status region / plain-text JSON block.
+- Plan B documented (not shipped): if screen-reader-only still doesn't
+  surface, a 1 px dot at `opacity:.01` in a page corner — practically
+  invisible to Amir, readable as page text.
+
 ## v0.2.0 — unreleased
 
 Muse bridge + optimizer iteration. **Not yet tested on Amir's PC** — the

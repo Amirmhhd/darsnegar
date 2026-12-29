@@ -2,8 +2,17 @@
 // top frame) via chrome.scripting.executeScript + the activeTab grant.
 //
 // Purpose: mirror a small, capped, live view of the session into the page
-// DOM at #darsnegar-bridge so Muse in the browser (which cannot see the
-// extension) can read it from the DOM or a screenshot. See
+// at #darsnegar-bridge so Muse in the browser (which cannot see the
+// extension) can read it. Live-tested 2026-12-30: that reader reads the
+// page like a text/accessibility reader, NOT raw DOM — display:none,
+// aria-hidden and JSON <script> blocks are stripped for it. So the host
+// lives in <body>, hidden mode is screen-reader-only clip (invisible to
+// Amir, present in the accessibility tree), the transcript is semantic
+// heading/list lines (aria-live=off: snapshot readers don't need
+// announcements, and a live transcript would spam real screen readers),
+// a SMALL role=status announcer (status changes + newly flagged only),
+// and the JSON is plain text in a <pre> after the readable text, never
+// a script. See
 // docs/MUSE-BRIDGE.md for the contract and docs/ITERATION2-CHECKER.md
 // for the risks this code is shaped by.
 //
@@ -31,10 +40,13 @@
 (function () {
   'use strict';
 
-  var VERSION = 1;
+  var VERSION = '1.1';
   var HOST_ID = 'darsnegar-bridge';
   var DATA_ID = 'darsnegar-bridge-data';
   var TEXT_ID = 'darsnegar-bridge-text';
+  var ANNOUNCER_ID = 'darsnegar-bridge-announcer';
+  var JSON_LABEL_ID = 'darsnegar-bridge-json-label';
+  var MAX_ANNOUNCEMENTS = 5; // announcer keeps only the newest few
   var PORT_NAME = 'darsnegar-bridge';
   var MAX_REATTACH = 20; // consecutive page wipes before giving up
   var REATTACH_MIN_MS = 1000; // at most one re-attach per second
@@ -113,9 +125,15 @@
   var hostId = HOST_ID;
   var dataNode = null;
   var textNode = null;
+  var announcerNode = null;
+  var jsonLabelNode = null;
+  var announcedStatus = null;
+  var announcedFlagKeys = null; // Set of flagged keys already announced
+  var lastFlaggedTotal = 0;
   var shadow = null;
   var visual = null;
   var observer = null;
+  var observedParent = null;
   var observerTimer = null;
   var reattachTimer = null;
   var reattachCount = 0;
@@ -174,35 +192,47 @@
   }
 
   function ensureHost() {
-    if (host && host.isConnected) return host;
     if (!host) {
       hostId = pickHostId();
       host = document.createElement('div');
       host.id = hostId;
       host.setAttribute('data-darsnegar-owned', '1');
       host.setAttribute('data-darsnegar-version', String(VERSION));
-      // Host is a zero-size fixed anchor; the light-DOM text clips itself
-      // and the shadow visual positions itself. Overflow visible so the
-      // pill/overlay are not clipped by the host box.
-      var hs = host.style;
-      hs.position = 'fixed';
-      hs.top = '0';
-      hs.left = '0';
-      hs.width = '0';
-      hs.height = '0';
-      hs.overflow = 'visible';
-      hs.zIndex = '2147483647';
-      hs.pointerEvents = 'none';
+      applyHostMode(lastSettings);
 
-      dataNode = document.createElement('script');
-      dataNode.id = DATA_ID;
-      dataNode.setAttribute('type', 'application/json');
-      host.appendChild(dataNode);
-
+      // Order matters: readable text FIRST (extractor text budgets
+      // truncate tails), then the small announcer, then the JSON label
+      // + plain-text JSON <pre> (never a script: readers strip those).
       textNode = document.createElement('section');
       textNode.id = TEXT_ID;
+      // NOT a live region: pushes arrive <=2/s with partials, and a
+      // rebuilt live transcript queues endless announcements for real
+      // screen-reader users. Snapshot readers still surface it from
+      // the accessibility tree; announcements live in the announcer.
+      textNode.setAttribute('aria-live', 'off');
       textNode.setAttribute('aria-label', 'DarsNegar live transcript');
       host.appendChild(textNode);
+
+      // Small announcer: the ONLY role=status live region. Mutated
+      // only on status change / newly flagged moment, never partials.
+      announcerNode = document.createElement('div');
+      announcerNode.id = ANNOUNCER_ID;
+      announcerNode.setAttribute('role', 'status');
+      announcerNode.setAttribute('aria-live', 'polite');
+      announcerNode.setAttribute('aria-atomic', 'false');
+      announcerNode.setAttribute('aria-label', 'DarsNegar announcements');
+      host.appendChild(announcerNode);
+
+      jsonLabelNode = document.createElement('p');
+      jsonLabelNode.id = JSON_LABEL_ID;
+      jsonLabelNode.setAttribute('aria-live', 'off');
+      jsonLabelNode.textContent = 'DarsNegar JSON:';
+      host.appendChild(jsonLabelNode);
+
+      dataNode = document.createElement('pre');
+      dataNode.id = DATA_ID;
+      dataNode.setAttribute('aria-live', 'off');
+      host.appendChild(dataNode);
 
       // Open shadow: data lives in light DOM anyway; closed would only
       // hide the visual from AI DOM tooling, buying no privacy.
@@ -214,10 +244,52 @@
       visual.className = 'dn-visual';
       shadow.appendChild(visual);
     }
-    // Append to <html>, not <body>: body is what SPA frameworks own and
-    // re-render; documentElement survives far more of them.
-    document.documentElement.appendChild(host);
+    // Append to <body>: accessibility/text readers scan body content and
+    // may prune nodes hanging off <html>. Fall back to documentElement
+    // only if body does not exist yet; a later render moves it into body
+    // once body appears. SPA wipes are handled by the observer.
+    var parent = targetParent();
+    if (host.parentNode !== parent) parent.appendChild(host);
     return host;
+  }
+
+  function targetParent() {
+    return document.body || document.documentElement;
+  }
+
+  function applyHostMode(settings) {
+    if (!host) return;
+    var hs = host.style;
+    hs.position = 'fixed';
+    hs.top = '0';
+    hs.left = '0';
+    hs.zIndex = '2147483647';
+    hs.pointerEvents = 'none';
+    if (settings && (settings.mode === 'pill' || settings.mode === 'overlay')) {
+      // Visual modes: zero-size anchor, overflow visible so the shadow
+      // pill/overlay is not clipped by the host box.
+      hs.width = '0';
+      hs.height = '0';
+      hs.overflow = 'visible';
+      hs.clip = 'auto';
+      hs.clipPath = 'none';
+      hs.whiteSpace = 'normal';
+      hs.margin = '0';
+    } else {
+      // Hidden: screen-reader-only on the HOST itself. Invisible to
+      // Amir, present in the accessibility tree for the browser reader.
+      // Never display:none / visibility:hidden / aria-hidden / 0x0 —
+      // readers prune all of those.
+      hs.width = '1px';
+      hs.height = '1px';
+      hs.overflow = 'hidden';
+      hs.clip = 'rect(0 0 0 0)';
+      hs.clipPath = 'inset(50%)';
+      hs.whiteSpace = 'nowrap';
+      hs.margin = '-1px';
+      hs.padding = '0';
+      hs.border = '0';
+    }
   }
 
   function clipHide(node) {
@@ -229,9 +301,41 @@
     s.width = '1px';
     s.height = '1px';
     s.overflow = 'hidden';
+    s.clip = 'rect(0 0 0 0)';
     s.clipPath = 'inset(50%)';
     s.whiteSpace = 'nowrap';
+    s.margin = '-1px';
+    s.padding = '0';
+    s.border = '0';
     s.pointerEvents = 'none';
+  }
+
+  function unclip(node) {
+    // Hidden mode: the HOST clip alone hides everything; children stay
+    // unclipped (double-clipping looks like hidden-spam heuristics to
+    // extractors). Pill/overlay clip children instead, since the host
+    // is an unclipped anchor there and light-DOM text must not paint.
+    var s = node.style;
+    s.position = 'static';
+    s.width = 'auto';
+    s.height = 'auto';
+    s.overflow = 'visible';
+    s.clip = 'auto';
+    s.clipPath = 'none';
+    s.whiteSpace = node.tagName === 'PRE' ? 'pre-wrap' : 'normal';
+    s.margin = '0';
+    s.padding = '0';
+    s.border = '0';
+    s.pointerEvents = 'none';
+  }
+
+  function applyChildClip(settings) {
+    var nodes = [textNode, announcerNode, jsonLabelNode, dataNode];
+    for (var i = 0; i < nodes.length; i++) {
+      if (!nodes[i]) continue;
+      if (settings.mode === 'pill' || settings.mode === 'overlay') clipHide(nodes[i]);
+      else unclip(nodes[i]);
+    }
   }
 
   // -------------------------------------------------------------- render
@@ -268,6 +372,7 @@
     if (json && typeof json.sessionStartedAt === 'string' && json.sessionStartedAt) {
       host.setAttribute('data-session', cleanString(json.sessionStartedAt, 40));
     }
+    return cleanString(updatedAt, 40);
   }
 
   function segLine(seg) {
@@ -355,35 +460,215 @@
     }
   }
 
+  // Build the light-DOM transcript as semantic elements (heading,
+  // status line, flagged/transcript list items, partial) from the
+  // serializer's plain-text block, so nothing in that block is lost and
+  // a text/accessibility reader sees real lines, not one blob. Falls
+  // back to json segments if text is absent. textContent only.
+  // Reconciled line-by-line: when the structure is unchanged only
+  // changed lines are mutated (the section is aria-live=off, so this
+  // is about not churning the a11y tree, not announcement spam).
+  function textDescriptors(payload, json, updatedAt) {
+    var out = [{ tag: 'h2', text: 'DarsNegar live class transcript · درس‌نگار' }];
+    var text = cleanString(
+      payload && typeof payload.text === 'string' ? payload.text : '',
+      MAX_TEXT_CHARS,
+    );
+    var lines = text.split('\n');
+    var inList = false;
+    var sawContent = false;
+    var firstLine = true;
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].replace(/\s+$/, '');
+      if (!line) { inList = false; continue; }
+      sawContent = true;
+      if (firstLine) {
+        // Freshness must be in the readable text itself: data-*
+        // attributes are stripped by the browser reader.
+        line += ' · updated-at=' + updatedAt;
+        firstLine = false;
+      }
+      if (/^⭐ Important moments/.test(line) || /^Transcript \(recent\):/.test(line)) {
+        out.push({ tag: 'h3', text: line });
+        out.push({ tag: 'ul', text: '' });
+        inList = true;
+      } else if (inList || line.indexOf('⭐') === 0) {
+        if (!inList) { out.push({ tag: 'ul', text: '' }); inList = true; }
+        out.push({ tag: 'li', text: line, inList: true });
+      } else {
+        out.push({ tag: 'p', text: line });
+      }
+    }
+    if (sawContent) return out;
+    // No text block: synthesize the same structure from json.
+    var status = json && STATUSES[json.status] ? STATUSES[json.status] : '';
+    var clock = json && typeof json.clock === 'string' ? json.clock : '';
+    out.push({ tag: 'p', text: 'DarsNegar bridge · ' + status +
+      (clock ? ' · ' + clock : '') + ' · updated-at=' + updatedAt });
+    var flagged = json && Array.isArray(json.flagged) ? json.flagged.slice(-10) : [];
+    if (flagged.length) {
+      out.push({ tag: 'h3', text: '⭐ Important moments' });
+      out.push({ tag: 'ul', text: '' });
+      flagged.forEach(function (seg) {
+        out.push({ tag: 'li', text: '⭐ ' + segLine(seg), inList: true });
+      });
+    }
+    var transcript = json && Array.isArray(json.transcript) ? json.transcript.slice(-12) : [];
+    if (transcript.length) {
+      out.push({ tag: 'h3', text: 'Transcript (recent):' });
+      out.push({ tag: 'ul', text: '' });
+      transcript.forEach(function (seg) {
+        out.push({ tag: 'li', text: segLine(seg), inList: true });
+      });
+    }
+    if (json && json.partial && typeof json.partial.text === 'string' && json.partial.text) {
+      out.push({ tag: 'p', text: '🎙 ' + cleanString(json.partial.text, 500) });
+    }
+    return out;
+  }
+
+  function flattenTextDom() {
+    var flat = [];
+    for (var i = 0; i < textNode.children.length; i++) {
+      var child = textNode.children[i];
+      flat.push({ node: child, tag: child.tagName.toLowerCase() });
+      if (child.tagName === 'UL') {
+        for (var j = 0; j < child.children.length; j++) {
+          flat.push({ node: child.children[j], tag: 'li', inList: true });
+        }
+      }
+    }
+    return flat;
+  }
+
+  function renderText(payload, json, updatedAt) {
+    var want = textDescriptors(payload, json, updatedAt);
+    var have = flattenTextDom();
+    var sameShape = have.length === want.length && want.every(function (d, i) {
+      return have[i].tag === d.tag && !!have[i].inList === !!d.inList;
+    });
+    if (sameShape) {
+      // Mutate only changed lines; untouched nodes stay untouched.
+      want.forEach(function (d, i) {
+        if (d.tag !== 'ul' && have[i].node.textContent !== d.text) {
+          have[i].node.textContent = d.text;
+        }
+      });
+      return;
+    }
+    textNode.textContent = ''; // clears children + any page-tampered text
+    while (textNode.firstChild) textNode.removeChild(textNode.firstChild);
+    var list = null;
+    want.forEach(function (d) {
+      if (d.tag === 'ul') {
+        list = document.createElement('ul');
+        textNode.appendChild(list);
+      } else if (d.inList && list) {
+        list.appendChild(el('li', null, d.text));
+      } else {
+        list = null;
+        textNode.appendChild(el(d.tag, null, d.text));
+      }
+    });
+  }
+
+  // Announcer: append-only, change-only. Status changes and newly
+  // flagged moments only — never partials, never the transcript tail,
+  // never a rebuild (rebuilt live regions re-announce everything).
+  function flagKey(seg) {
+    if (seg && typeof seg.id === 'string' && seg.id) return 'id:' + seg.id;
+    return 't:' + (seg && seg.tStart) + '|' + (seg && seg.text);
+  }
+
+  function announce(text) {
+    announcerNode.appendChild(el('p', null, text));
+    while (announcerNode.children.length > MAX_ANNOUNCEMENTS) {
+      announcerNode.removeChild(announcerNode.firstChild);
+    }
+  }
+
+  function renderAnnouncer(json) {
+    if (!announcedFlagKeys) announcedFlagKeys = new Set();
+    var flagged = json && Array.isArray(json.flagged) ? json.flagged : [];
+    var flaggedTotal = json && typeof json.flaggedTotal === 'number'
+      ? json.flaggedTotal : flagged.length;
+    if (flaggedTotal < lastFlaggedTotal) {
+      // New session: forget announced flags so its moments announce.
+      announcedFlagKeys.clear();
+      announcerNode.textContent = '';
+      while (announcerNode.firstChild) announcerNode.removeChild(announcerNode.firstChild);
+      announcedStatus = null;
+    }
+    lastFlaggedTotal = flaggedTotal;
+    var status = json && typeof json.status === 'string' ? json.status : '';
+    if (status && STATUSES[status] && status !== announcedStatus) {
+      announcedStatus = status;
+      announce('DarsNegar status: ' + status + ' · ' + STATUSES[status] +
+        ' · ⭐' + flaggedTotal);
+    }
+    flagged.forEach(function (seg) {
+      var key = flagKey(seg);
+      if (announcedFlagKeys.has(key)) return;
+      announcedFlagKeys.add(key);
+      announce('⭐ ' + segLine(seg));
+    });
+    // Bound the key set on very long sessions (oldest keys drop first;
+    // those moments have long left the capped flagged tail anyway).
+    while (announcedFlagKeys.size > 200) {
+      announcedFlagKeys.delete(announcedFlagKeys.values().next().value);
+    }
+  }
+
   function render(payload, settings) {
     if (!alive) return;
     ensureHost();
-    // Re-assert structure every update: if the page tampered with or
-    // removed our children, the next push restores them verbatim.
-    if (!dataNode.isConnected || dataNode.parentNode !== host) host.appendChild(dataNode);
-    if (!textNode.isConnected || textNode.parentNode !== host) host.appendChild(textNode);
+    // Re-assert structure/order if the page tampered: readable text,
+    // announcer, JSON label, JSON pre. Only touch the DOM when the
+    // order is actually wrong (moving a live region can re-announce).
+    var order = [textNode, announcerNode, jsonLabelNode, dataNode];
+    var inOrder = host.children.length === order.length &&
+      order.every(function (node, i) { return host.children[i] === node; });
+    if (!inOrder) {
+      order.forEach(function (node) { host.appendChild(node); });
+    }
 
     var json = payload && payload.json && typeof payload.json === 'object'
       ? payload.json : {};
-    applyAttrs(payload && payload.attrs, settings, json, payload && payload.updatedAt);
+    applyHostMode(settings);
+    applyChildClip(settings);
+    // Semantic attrs re-asserted every push (tamper-proofing). Only
+    // the announcer is a live region; transcript/JSON are aria-live=off.
+    textNode.removeAttribute && textNode.removeAttribute('role');
+    textNode.setAttribute('aria-live', 'off');
+    textNode.setAttribute('aria-label', 'DarsNegar live transcript');
+    announcerNode.setAttribute('role', 'status');
+    announcerNode.setAttribute('aria-live', 'polite');
+    announcerNode.setAttribute('aria-atomic', 'false');
+    jsonLabelNode.setAttribute('aria-live', 'off');
+    if (jsonLabelNode.textContent !== 'DarsNegar JSON:') {
+      jsonLabelNode.textContent = 'DarsNegar JSON:';
+    }
+    dataNode.setAttribute('aria-live', 'off');
+    var updatedAt = applyAttrs(
+      payload && payload.attrs, settings, json, payload && payload.updatedAt);
+
+    renderText(payload, json, updatedAt);
+    renderAnnouncer(json);
 
     var jsonText = '';
     try {
-      // \u003c escaping: a segment containing a script-close tag cannot
-      // break out of the JSON block.
+      // \u003c escaping kept: inert in a <pre> via textContent, but
+      // harmless if anything ever copies this into markup.
       jsonText = JSON.stringify(json).replace(/</g, '\\u003c');
     } catch (e) {
       jsonText = '{}';
     }
-    dataNode.textContent = cleanString(jsonText, MAX_JSON_CHARS);
-
-    clipHide(textNode);
-    textNode.textContent = cleanString(
-      payload && typeof payload.text === 'string' ? payload.text : '',
-      MAX_TEXT_CHARS,
-    );
+    if (dataNode.textContent !== cleanString(jsonText, MAX_JSON_CHARS)) {
+      dataNode.textContent = cleanString(jsonText, MAX_JSON_CHARS);
+    }
 
     renderVisual(settings, json);
+    startObserver();
   }
 
   // ------------------------------------------------------------- observer
@@ -419,7 +704,8 @@
     }
     reattachCount += 1;
     lastReattachAt = nowMs();
-    document.documentElement.appendChild(host);
+    targetParent().appendChild(host);
+    startObserver();
     // Re-assert content after a wipe: the page may have kept the node
     // but emptied it, or a fresh node needs the last known state.
     if (lastPayload) render(lastPayload, lastSettings);
@@ -427,11 +713,16 @@
   }
 
   function startObserver() {
-    if (observer || typeof MutationObserver !== 'function') return;
+    if (typeof MutationObserver !== 'function') return;
+    var parent = targetParent();
+    if (observer && observedParent === parent) return;
+    if (observer) observer.disconnect();
     observer = new MutationObserver(scheduleObserverCheck);
-    // Host is a direct child of <html>, so direct-child watching catches
-    // removal without paying for every mutation in a busy class page.
-    observer.observe(document.documentElement, { childList: true });
+    observedParent = parent;
+    // Host is a direct child of its parent (body), so direct-child
+    // watching catches removal without subtree cost on a busy page.
+    // Re-pointed if the parent changes (body appearing after fallback).
+    observer.observe(parent, { childList: true });
   }
 
   function giveUp() {
@@ -450,7 +741,7 @@
     alive = false;
     if (observerTimer != null) { clearTimeout(observerTimer); observerTimer = null; }
     if (reattachTimer != null) { clearTimeout(reattachTimer); reattachTimer = null; }
-    if (observer) { observer.disconnect(); observer = null; }
+    if (observer) { observer.disconnect(); observer = null; observedParent = null; }
     if (domReadyHandler && document.removeEventListener) {
       document.removeEventListener('DOMContentLoaded', domReadyHandler);
       domReadyHandler = null;
@@ -462,6 +753,11 @@
     host = null;
     dataNode = null;
     textNode = null;
+    announcerNode = null;
+    jsonLabelNode = null;
+    announcedStatus = null;
+    announcedFlagKeys = null;
+    lastFlaggedTotal = 0;
     shadow = null;
     visual = null;
     lastPayload = null;

@@ -136,6 +136,8 @@ function makeEnv() {
   };
   document.documentElement = new FakeElement('html', document);
   document.documentElement.setAttribute('dir', 'rtl');
+  document.body = new FakeElement('body', document);
+  document.documentElement.appendChild(document.body);
 
   const ports = [];
   const chrome = {
@@ -226,6 +228,7 @@ function payload(overrides = {}) {
       flagged: [{ tStart: 724000, at: '12:04', text: 'بچه‌ها این تو امتحان میاد', keywords: ['امتحان'] }],
       transcript: [{ tStart: 720000, at: '12:00', text: 'سلام بچه‌ها' }],
       partial: { tStart: 730000, text: 'این رو هم حتما' },
+      updatedAt: '2026-12-30T00:10:00.000Z',
     },
     ...overrides,
   };
@@ -241,6 +244,10 @@ function textNodeOf(host) {
 
 function dataNodeOf(host) {
   return host.children.find((c) => c.id === 'darsnegar-bridge-data');
+}
+
+function announcerOf(host) {
+  return host.children.find((c) => c.id === 'darsnegar-bridge-announcer');
 }
 
 // ------------------------------------------------------------------ tests
@@ -261,23 +268,79 @@ test('foreign element squatting on the id gets a suffixed bridge id', () => {
   const env = makeEnv();
   const squatter = env.document.createElement('div');
   squatter.id = 'darsnegar-bridge';
-  env.document.documentElement.appendChild(squatter);
+  env.document.body.appendChild(squatter);
   env.load();
   const host = env.document.getElementById('darsnegar-bridge-2');
   assert.ok(host);
   assert.equal(env.ports[0].posted[0].id, 'darsnegar-bridge-2');
 });
 
-test('hidden mode: clip-hidden light DOM, no visual, data readable', () => {
+test('hidden mode: sr-only host in body, text first, announcer, JSON pre', () => {
   const env = makeEnv();
   env.load();
   env.send({ type: 'bridge-state', payload: payload(), settings: { mode: 'hidden' } });
   const host = env.host();
+  // Host in <body> (a11y/text readers scan body), sr-only on host itself.
+  assert.equal(host.parentNode, env.document.body);
+  assert.equal(host.style.position, 'fixed');
+  assert.equal(host.style.width, '1px');
+  assert.equal(host.style.height, '1px');
+  assert.equal(host.style.overflow, 'hidden');
+  assert.equal(host.style.clip, 'rect(0 0 0 0)');
+  assert.equal(host.style.clipPath, 'inset(50%)');
+  assert.equal(host.style.whiteSpace, 'nowrap');
+  assert.equal(host.style.pointerEvents, 'none');
+  assert.notEqual(host.style.display, 'none');
+  assert.equal(host.getAttribute('aria-hidden'), null);
+  // Order: readable text FIRST, announcer, JSON label, JSON pre last
+  // (extractor budgets truncate tails; JSON must not eat the text).
+  assert.deepEqual(host.children.map((c) => c.id), [
+    'darsnegar-bridge-text',
+    'darsnegar-bridge-announcer',
+    'darsnegar-bridge-json-label',
+    'darsnegar-bridge-data',
+  ]);
+  assert.equal(host.getAttribute('data-darsnegar-version'), '1.1');
   const text = textNodeOf(host);
-  assert.equal(text.style.clipPath, 'inset(50%)');
-  assert.equal(text.style.width, '1px');
-  assert.notEqual(text.style.display, 'none'); // extractors skip display:none
+  assert.equal(text.tagName, 'SECTION');
+  // Transcript is NOT a live region (announcement spam); only the
+  // small announcer is role=status.
+  assert.equal(text.getAttribute('role'), null);
+  assert.equal(text.getAttribute('aria-live'), 'off');
+  assert.equal(text.getAttribute('aria-label'), 'DarsNegar live transcript');
+  assert.equal(text.getAttribute('aria-hidden'), null);
+  // Hidden mode: host clip alone; children unclipped (no double-clip).
+  assert.equal(text.style.clip, 'auto');
+  assert.equal(text.style.clipPath, 'none');
+  assert.equal(text.style.width, 'auto');
+  assert.notEqual(text.style.display, 'none'); // readers strip display:none
+  const announcer = announcerOf(host);
+  assert.equal(announcer.getAttribute('role'), 'status');
+  assert.equal(announcer.getAttribute('aria-live'), 'polite');
+  assert.equal(announcer.style.clip, 'auto');
+  assert.match(announcer.textContent, /DarsNegar status: recording/);
+  assert.match(announcer.textContent, /⭐.*امتحان میاد/);
+  const label = host.children[2];
+  assert.equal(label.textContent, 'DarsNegar JSON:');
+  assert.equal(label.getAttribute('aria-live'), 'off');
+  // Semantic structure: heading + status p + flagged li, not one blob.
+  const tags = [];
+  (function walk(n) { tags.push(n.tagName); n.children.forEach(walk); })(text);
+  assert.ok(tags.includes('H2'), 'heading present');
+  assert.ok(tags.includes('P'), 'status line element present');
+  assert.ok(tags.includes('LI'), 'flagged line element present');
+  assert.match(text.textContent, /DarsNegar live class transcript/);
+  assert.match(text.textContent, /status=recording/);
+  assert.match(text.textContent, /updated-at=2026-12-30T00:10:00\.000Z/,
+    'freshness in readable text, not only stripped data-* attrs');
   assert.match(text.textContent, /امتحان میاد/);
+  // JSON is plain text in <pre>, never a script element.
+  const data = dataNodeOf(host);
+  assert.equal(data.tagName, 'PRE');
+  assert.equal(data.getAttribute('type'), null);
+  assert.equal(data.getAttribute('aria-live'), 'off');
+  assert.equal(data.style.clip, 'auto'); // unclipped child in hidden mode
+  assert.notEqual(data.style.display, 'none');
   assert.equal(visualOf(host).style.display, 'none');
   assert.equal(host.getAttribute('data-mode'), 'hidden');
   assert.equal(host.getAttribute('data-status'), 'recording');
@@ -291,6 +354,16 @@ test('pill and overlay modes render in shadow DOM, RTL-aware corners', () => {
   const env = makeEnv();
   env.load();
   env.send({ type: 'bridge-state', payload: payload(), settings: { mode: 'pill' } });
+  // Visual mode: host back to unclipped anchor so pill is not clipped.
+  assert.equal(env.host().style.width, '0');
+  assert.equal(env.host().style.overflow, 'visible');
+  assert.equal(env.host().style.clip, 'auto');
+  assert.equal(env.host().style.clipPath, 'none');
+  assert.equal(env.host().parentNode, env.document.body);
+  // Visual modes: host is unclipped anchor, so light-DOM children clip.
+  assert.equal(textNodeOf(env.host()).style.clip, 'rect(0 0 0 0)');
+  assert.equal(dataNodeOf(env.host()).style.clip, 'rect(0 0 0 0)');
+  assert.equal(announcerOf(env.host()).style.clip, 'rect(0 0 0 0)');
   let visual = visualOf(env.host());
   assert.equal(visual.style.display, 'block');
   assert.match(visual.className, /dn-pill/);
@@ -316,6 +389,12 @@ test('pill and overlay modes render in shadow DOM, RTL-aware corners', () => {
   assert.equal(visual.style.opacity, '0.8');
   assert.match(visual.textContent, /لحظه‌های مهم/);
   assert.match(visual.textContent, /این رو هم حتما/); // live partial
+  assert.equal(env.host().style.clipPath, 'none'); // overlay host unclipped
+  // Back to hidden: host sr-only again.
+  env.send({ type: 'bridge-state', payload: payload(), settings: { mode: 'hidden' } });
+  assert.equal(env.host().style.width, '1px');
+  assert.equal(env.host().style.clip, 'rect(0 0 0 0)');
+  assert.equal(textNodeOf(env.host()).style.clip, 'auto'); // unclipped again
   assert.equal(visual.scrollTop, visual.scrollHeight); // pinned to bottom
 });
 
@@ -334,6 +413,9 @@ test('update via port re-asserts tampered text and escapes JSON', () => {
 
   assert.match(textNodeOf(host).textContent, /امتحان/);
   assert.doesNotMatch(textNodeOf(host).textContent, /tampered/);
+  assert.equal(textNodeOf(host).getAttribute('aria-live'), 'off');
+  assert.equal(announcerOf(host).getAttribute('role'), 'status');
+  assert.equal(dataNodeOf(host).tagName, 'PRE');
   const raw = dataNodeOf(host).textContent;
   assert.ok(!raw.includes('</script>'), 'JSON must not contain a script close tag');
   assert.ok(raw.includes('\\u003c/script>'));
@@ -378,6 +460,8 @@ test('observer re-attaches after page wipe, throttled and capped', () => {
 
   assert.equal(env.observers[0].options.subtree, undefined,
     'observer watches direct children only, not the whole busy page');
+  assert.equal(env.observers[env.observers.length - 1].target, env.document.body,
+    'observer watches body, the actual parent');
   host.remove();
   env.observers[0].trigger();
   env.advance(250);
@@ -458,4 +542,98 @@ test('source hygiene: textContent only, no page message listener', () => {
   assert.ok(!/addEventListener\(\s*['"]message['"]/.test(bridgeSource),
     'bridge must not listen for page postMessage');
   assert.ok(!bridgeSource.includes('eval('), 'no eval in bridge');
+  assert.ok(!/setAttribute\(\s*['"]aria-hidden['"]/.test(bridgeSource),
+    'no aria-hidden anywhere: readers strip it');
+  assert.ok(!/createElement\(\s*['"]script['"]\)/.test(bridgeSource),
+    'JSON must not be a script element: readers strip it');
+});
+
+test('no body yet: falls back to documentElement, moves into body later', () => {
+  const env = makeEnv();
+  const body = env.document.body;
+  body.remove();
+  env.document.body = null;
+  env.load();
+  assert.equal(env.host().parentNode, env.document.documentElement);
+  env.document.documentElement.appendChild(body);
+  env.document.body = body;
+  env.send({ type: 'bridge-state', payload: payload(), settings: { mode: 'hidden' } });
+  assert.equal(env.host().parentNode, body);
+  assert.equal(env.observers[env.observers.length - 1].target, body);
+});
+
+test('announcer: change-only, no partials, no rebuild spam', () => {
+  const env = makeEnv();
+  env.load();
+  env.send({ type: 'bridge-state', payload: payload(), settings: { mode: 'hidden' } });
+  const announcer = announcerOf(env.host());
+  const afterFirst = announcer.children.length;
+  assert.ok(afterFirst >= 2, 'status + first flag announced');
+  const firstChild = announcer.children[0];
+
+  // Same state again (partial changed only): nothing new announced,
+  // existing announcement nodes untouched (no rebuild).
+  const p2 = payload();
+  p2.json.partial = { tStart: 731000, text: 'جزئی جدید' };
+  p2.text = 'DarsNegar bridge · status=recording\n🎙 جزئی جدید';
+  env.send({ type: 'bridge-state', payload: p2, settings: { mode: 'hidden' } });
+  env.send({ type: 'bridge-state', payload: p2, settings: { mode: 'hidden' } });
+  assert.equal(announcer.children.length, afterFirst);
+  assert.equal(announcer.children[0], firstChild, 'announcer never rebuilt');
+  assert.doesNotMatch(announcer.textContent, /جزئی جدید/, 'partials never announced');
+
+  // New flagged moment: exactly one new announcement.
+  const p3 = payload();
+  p3.json.flaggedTotal = 2;
+  p3.json.flagged = [...p3.json.flagged,
+    { tStart: 800000, at: '13:20', text: 'این مهمه شاید بیاد', keywords: ['مهمه'] }];
+  env.send({ type: 'bridge-state', payload: p3, settings: { mode: 'hidden' } });
+  assert.equal(announcer.children.length, afterFirst + 1);
+  assert.match(announcer.children[announcer.children.length - 1].textContent,
+    /⭐ \[13:20\] این مهمه/);
+  // Re-push same flags: deduped by key.
+  env.send({ type: 'bridge-state', payload: p3, settings: { mode: 'hidden' } });
+  assert.equal(announcer.children.length, afterFirst + 1);
+
+  // Status change announces once.
+  const p4 = payload();
+  p4.json.status = 'stopping';
+  p4.json.flaggedTotal = 2;
+  p4.json.flagged = p3.json.flagged;
+  env.send({ type: 'bridge-state', payload: p4, settings: { mode: 'hidden' } });
+  assert.match(announcer.textContent, /DarsNegar status: stopping/);
+  const n = announcer.children.length;
+  env.send({ type: 'bridge-state', payload: p4, settings: { mode: 'hidden' } });
+  assert.equal(announcer.children.length, n);
+  assert.ok(announcer.children.length <= 5, 'announcer capped');
+});
+
+test('text section mutates only changed lines when shape is stable', () => {
+  const env = makeEnv();
+  env.load();
+  env.send({ type: 'bridge-state', payload: payload(), settings: { mode: 'hidden' } });
+  const text = textNodeOf(env.host());
+  const heading = text.children[0];
+  const statusLine = text.children[1];
+  const p2 = payload();
+  p2.json.updatedAt = '2026-12-30T00:11:00.000Z';
+  env.send({ type: 'bridge-state', payload: p2, settings: { mode: 'hidden' } });
+  assert.equal(text.children[0], heading, 'unchanged heading node kept');
+  assert.equal(text.children[1], statusLine, 'changed line mutated in place');
+  assert.match(statusLine.textContent, /updated-at=2026-12-30T00:11:00/);
+});
+
+test('hello and placeholder carry contract version 1.1', () => {
+  const env = makeEnv();
+  env.load();
+  assert.equal(env.ports[0].posted[0].version, '1.1');
+  assert.equal(env.host().getAttribute('data-darsnegar-version'), '1.1');
+  // Placeholder already in contract order with label + announcer.
+  assert.deepEqual(env.host().children.map((c) => c.id), [
+    'darsnegar-bridge-text',
+    'darsnegar-bridge-announcer',
+    'darsnegar-bridge-json-label',
+    'darsnegar-bridge-data',
+  ]);
+  assert.match(textNodeOf(env.host()).textContent, /updated-at=/);
 });

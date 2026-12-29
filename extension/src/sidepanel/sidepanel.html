@@ -7,21 +7,31 @@
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
   <body>
-    <header>
-      <h1>درس‌نگار</h1>
+    <header class="app-header">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        <h1>درس‌نگار</h1>
+      </div>
       <span id="state-pill" class="pill">آماده</span>
     </header>
 
     <div id="error-banner" class="banner error" hidden>
       <span id="error-text"></span>
-      <button id="error-dismiss" class="ghost" aria-label="بستن">✕</button>
+      <button id="error-dismiss" class="ghost icon-btn" aria-label="بستن">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
     </div>
     <div id="notice" class="banner notice" hidden></div>
 
-    <section id="controls">
-      <button id="start-stop" class="primary">▶ شروع ضبط</button>
-      <button id="mark-moment" disabled>⭐ لحظه مهم</button>
-      <p class="hint">اول روی تب کلاس آیکن درس‌نگار را بزن، بعد شروع کن. وسط کلاس با دکمه‌ی ⭐ یا Alt+M لحظه‌ی مهم را علامت بزن تا همان لحظه اسلایدش گرفته شود.</p>
+    <section id="controls" aria-label="ضبط">
+      <div class="record-row">
+        <button id="start-stop" class="primary">شروع ضبط</button>
+        <button id="mark-moment" class="mark" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.5 5.2 5.7.7-4.2 3.9 1.1 5.6L12 16.3 6.9 19l1.1-5.6L3.8 9.5l5.7-.7z" fill="currentColor"/></svg>
+          لحظه مهم
+          <kbd dir="ltr">Alt+M</kbd>
+        </button>
+      </div>
       <div id="moment-notice" class="banner notice" hidden></div>
       <div id="model-line">
         <span id="model-status">مدل: …</span>
@@ -32,7 +42,7 @@
       <p id="model-consent" class="hint" hidden>مدل فارسی یک‌بار دانلود می‌شود (۳۸ مگابایت)؛ بعدش آفلاین کار می‌کند. می‌توانی کلاس را شروع کنی؛ متن از وقتی مدل آماده شود می‌آید.</p>
       <div id="live-line" hidden>
         <span id="timer" dir="ltr">0:00</span>
-        <div id="level"><div id="level-fill"></div></div>
+        <div id="level" aria-hidden="true"><div id="level-fill"></div></div>
       </div>
       <div id="counts" class="hint"></div>
       <div id="dropped" class="warn" hidden></div>
@@ -41,9 +51,9 @@
       </div>
     </section>
 
-    <nav id="tabs" role="tablist">
+    <nav id="tabs" role="tablist" aria-label="بخش‌ها">
       <button data-tab="transcript" role="tab" aria-selected="true" class="tab active">متن</button>
-      <button data-tab="flagged" role="tab" aria-selected="false" class="tab">⭐ مهم <span id="flagged-count" aria-live="polite"></span></button>
+      <button data-tab="flagged" role="tab" aria-selected="false" class="tab">مهم <span id="flagged-count" class="tab-count" aria-live="polite"></span></button>
       <button data-tab="slides" role="tab" aria-selected="false" class="tab">اسلایدها</button>
       <button data-tab="sessions" role="tab" aria-selected="false" class="tab">جلسه‌ها</button>
       <button data-tab="settings" role="tab" aria-selected="false" class="tab">تنظیمات</button>
@@ -52,57 +62,71 @@
     <main>
       <section id="tab-transcript" class="tab-page">
         <div id="partial" hidden aria-live="off">
-          <div class="partial-label">🎙 در حال شنیدن…</div>
+          <div class="partial-label"><span class="live-dot" aria-hidden="true"></span>در حال شنیدن</div>
           <div id="partial-text"></div>
         </div>
         <div id="segments"></div>
-        <p id="segments-empty" class="hint">🎙 روی تب کلاس آیکن درس‌نگار را بزن و شروع کن؛ متن زنده‌ی فارسی اینجا می‌آید.</p>
+        <p id="segments-empty" class="empty">روی تب کلاس آیکن درس‌نگار را بزن و شروع کن؛ متن زنده‌ی فارسی اینجا می‌آید.</p>
       </section>
 
       <section id="tab-flagged" class="tab-page" hidden>
         <div id="flagged-list"></div>
-        <p id="flagged-empty" class="hint">⭐ وقتی استاد بگوید «امتحان» یا «مهم»، اینجا علامت می‌خورد؛ خودت هم با دکمه‌ی ⭐ لحظه مهم یا Alt+M می‌توانی علامت بزنی.</p>
+        <p id="flagged-empty" class="empty">وقتی استاد بگوید «امتحان» یا «مهم»، اینجا علامت می‌خورد؛ خودت هم با دکمه‌ی لحظه مهم یا Alt+M می‌توانی علامت بزنی.</p>
       </section>
 
       <section id="tab-slides" class="tab-page" hidden>
         <div id="slides-grid"></div>
-        <p id="slides-empty" class="hint">هنوز اسلایدی نیست. اسلاید فقط وقتی تب کلاس جلو است گرفته می‌شود.</p>
+        <p id="slides-empty" class="empty">هنوز اسلایدی نیست. اسلاید فقط وقتی تب کلاس جلو است گرفته می‌شود.</p>
       </section>
 
       <section id="tab-sessions" class="tab-page" hidden>
-        <div id="export-box">
-          <p class="hint" id="export-title">خروجی جلسه‌ی انتخاب‌شده:</p>
+        <div id="export-box" class="group">
+          <p class="group-title" id="export-title">خروجی جلسه‌ی انتخاب‌شده:</p>
           <div class="row">
-            <button id="export-zip">📦 بسته‌ی مطالعه (zip)</button>
+            <button id="export-zip" class="btn-accent">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              بسته‌ی مطالعه (zip)
+            </button>
             <button id="export-md">متن (md)</button>
             <button id="export-json">JSON</button>
-            <button id="copy-claude">📋 کپی برای Muse</button>
+            <button id="copy-claude">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              کپی برای Muse
+            </button>
           </div>
         </div>
         <div id="sessions-list"></div>
-        <p id="sessions-empty" class="hint">جلسه‌ای ذخیره نشده.</p>
+        <p id="sessions-empty" class="empty">جلسه‌ای ذخیره نشده.</p>
       </section>
 
       <section id="tab-settings" class="tab-page" hidden>
-        <label for="keywords">کلمه‌های مهم (با ویرگول یا خط جدید):</label>
-        <textarea id="keywords" rows="5" dir="rtl" placeholder="امتحان، مهم، حتماً، نمره، حذف…"></textarea>
-        <div class="row">
-          <button id="keywords-save">ذخیره</button>
-          <button id="keywords-reflag">علامت‌گذاری دوباره‌ی این جلسه</button>
-        </div>
-        <label for="model-select">مدل:</label>
-        <select id="model-select">
-          <option value="fa">فارسی (fa)</option>
-          <option value="en-fa">انگلیسی-فارسی (en-fa)</option>
-        </select>
-        <div class="row">
-          <button id="close-model">آزاد کردن مدل از حافظه</button>
+        <div class="group">
+          <h2 class="group-title">تشخیص لحظه‌ی مهم</h2>
+          <label class="field-label" for="keywords">کلمه‌های مهم (با ویرگول یا خط جدید)</label>
+          <textarea id="keywords" rows="4" dir="rtl" placeholder="امتحان، مهم، حتماً، نمره، حذف…"></textarea>
+          <div class="row">
+            <button id="keywords-save" class="btn-accent">ذخیره</button>
+            <button id="keywords-reflag">علامت‌گذاری دوباره‌ی این جلسه</button>
+          </div>
         </div>
 
-        <div id="bridge-box">
-          <h2>پل Muse</h2>
-          <p class="hint">متن زنده و لحظه‌های مهم داخل خود صفحه‌ی کلاس قرار می‌گیرد تا Muse در مرورگر بتواند آن را از متن صفحه یا اسکرین‌شات بخواند.</p>
-          <div id="bridge-status" class="hint" aria-live="polite">پل: خاموش</div>
+        <div class="group">
+          <h2 class="group-title">مدل</h2>
+          <div class="setting-row">
+            <label for="model-select">زبان مدل</label>
+            <select id="model-select">
+              <option value="fa">فارسی (fa)</option>
+              <option value="en-fa">انگلیسی-فارسی (en-fa)</option>
+            </select>
+          </div>
+          <div class="row">
+            <button id="close-model">آزاد کردن مدل از حافظه</button>
+          </div>
+        </div>
+
+        <div id="bridge-box" class="group">
+          <h2 class="group-title">پل Muse</h2>
+          <div id="bridge-status" class="bridge-status" aria-live="polite">پل: خاموش</div>
           <fieldset id="bridge-modes">
             <legend>حالت پل</legend>
             <label class="bridge-mode">
@@ -124,8 +148,8 @@
           </fieldset>
 
           <div id="bridge-visual-settings" hidden>
-            <div id="bridge-position-row">
-              <label for="bridge-position">جای نشان/پنل:</label>
+            <div id="bridge-position-row" class="setting-row">
+              <label for="bridge-position">جای نشان/پنل</label>
               <select id="bridge-position">
                 <option value="bottom-start">پایین ـ راست</option>
                 <option value="bottom-end">پایین ـ چپ</option>
@@ -134,39 +158,48 @@
               </select>
             </div>
             <div id="bridge-overlay-settings" hidden>
-              <label for="bridge-size">اندازه‌ی پنل:</label>
-              <select id="bridge-size">
-                <option value="s">کوچک</option>
-                <option value="m" selected>متوسط</option>
-                <option value="l">بزرگ</option>
-              </select>
-              <label for="bridge-font-size">اندازه‌ی متن پنل:</label>
-              <select id="bridge-font-size">
-                <option value="13">کوچک</option>
-                <option value="15" selected>متوسط</option>
-                <option value="17">بزرگ</option>
-              </select>
-              <label for="bridge-opacity">شفافیت پنل: <span id="bridge-opacity-value" dir="ltr">92%</span></label>
-              <input id="bridge-opacity" type="range" min="60" max="100" step="2" value="92" dir="ltr" />
+              <div class="setting-row">
+                <label for="bridge-size">اندازه‌ی پنل</label>
+                <select id="bridge-size">
+                  <option value="s">کوچک</option>
+                  <option value="m" selected>متوسط</option>
+                  <option value="l">بزرگ</option>
+                </select>
+              </div>
+              <div class="setting-row">
+                <label for="bridge-font-size">اندازه‌ی متن پنل</label>
+                <select id="bridge-font-size">
+                  <option value="13">کوچک</option>
+                  <option value="15" selected>متوسط</option>
+                  <option value="17">بزرگ</option>
+                </select>
+              </div>
+              <div class="setting-row setting-row-range">
+                <label for="bridge-opacity">شفافیت پنل <span id="bridge-opacity-value" dir="ltr">92%</span></label>
+                <input id="bridge-opacity" type="range" min="60" max="100" step="2" value="92" dir="ltr" />
+              </div>
             </div>
           </div>
 
           <div id="bridge-content-settings" hidden>
-            <label class="bridge-toggle"><input id="bridge-show-partial" type="checkbox" checked /> متن زنده (در حال شنیدن)</label>
-            <label class="bridge-toggle"><input id="bridge-show-flags" type="checkbox" checked /> لحظه‌های مهم ⭐</label>
-            <label class="bridge-toggle"><input id="bridge-show-transcript" type="checkbox" checked /> متن اخیر</label>
+            <label class="bridge-toggle"><span>متن زنده (در حال شنیدن)</span><input id="bridge-show-partial" type="checkbox" checked /></label>
+            <label class="bridge-toggle"><span>لحظه‌های مهم</span><input id="bridge-show-flags" type="checkbox" checked /></label>
+            <label class="bridge-toggle"><span>متن اخیر</span><input id="bridge-show-transcript" type="checkbox" checked /></label>
           </div>
 
-          <p id="bridge-warning" class="warn">
-            ⚠ متن زنده داخل صفحه‌ی کلاس قرار می‌گیرد تا Muse بخواند؛ خود سایت کلاس و اسکریپت‌های صفحه هم می‌توانند آن را ببینند.
+          <p id="bridge-warning" class="warn-box">
+            متن زنده داخل صفحه‌ی کلاس قرار می‌گیرد تا Muse بخواند؛ خود سایت کلاس و اسکریپت‌های صفحه هم می‌توانند آن را ببینند.
             فقط متن اخیر و لحظه‌های مهم می‌رود، نه کل متن و نه صدا. با توقف ضبط از صفحه پاک می‌شود.
             حالت نمایشی در اسکرین‌شات اسلاید و اشتراک صفحه هم دیده می‌شود و در حالت تمام‌صفحه ممکن است دیده نشود.
           </p>
           <div class="row">
-            <button id="bridge-copy-claude">📋 کپی دستور برای Muse</button>
+            <button id="bridge-copy-claude">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              کپی دستور برای Muse
+            </button>
           </div>
-          <p class="hint">این دستور را اول کلاس به Muse در مرورگر بده تا پل را بخواند.</p>
         </div>
+
         <p id="storage-line" class="hint"></p>
         <p class="hint">
           صدا هیچ‌وقت از این دستگاه بیرون نمی‌رود. مدل فقط بار اول از Hugging Face دانلود می‌شود

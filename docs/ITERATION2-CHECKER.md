@@ -369,3 +369,76 @@ Verified in code:
    copy-for-Muse block is generic enough, but record actual contract.
 10. Extension-reload mid-class: bridge `connect()` throw leaves a
     transcript-free placeholder element that never reconnects.
+
+---
+
+## Bridge a11y fix audit — 2026-12-30 (coworker field test)
+
+Field result: coworker Muse reads the page as text/accessibility, not raw
+DOM; v1 bridge invisible (script JSON + data-* stripped, host 0x0 on
+<html>). Builder fix audited in code: host appended to `document.body`
+(documentElement fallback, moves into body when it appears), hidden mode
+sr-only clip on host (1px, clip rect(0 0 0 0), clip-path inset(50%),
+nowrap, margin -1px; never display:none/aria-hidden), transcript as
+semantic h2/h3/ul/li/p in a `role=status aria-live=polite
+aria-atomic=false` section, JSON as plain text in `<pre
+#darsnegar-bridge-data>`. bridge-dom tests 12/12, node --check clean.
+
+Verdict: approach is right and matches the reader's own prescription;
+ship for coworker re-check, with these ranked risks:
+
+1. **aria-live announcement spam (real SR users) — fix before calling
+   done.** The whole transcript section is the live region and
+   `renderText` clears + rebuilds every node on every push (≤2/s,
+   partials included). `aria-atomic=false` does not save this: all-new
+   nodes read as all-new content, so a real screen reader queues the
+   full tail repeatedly, minutes behind, drowning the class page.
+   POLISH-OPTIMIZATION.md already ruled partial `aria-live=off`.
+   Extractor reads snapshots, not announcements, so liveness buys the
+   coworker nothing beyond surfacing. Split: small live announcer
+   (status + newly flagged only, append-only, capped) with
+   role=status; transcript + JSON region `aria-live=off`, still in the
+   a11y tree for snapshot readers. Minimum acceptable: mutate only
+   changed lines, announce only on flag/status/final, never partial.
+2. **Extractor pruning may still bite.** Sr-only is the standard pattern
+   and the coworker asked for it, but 1px + clip + fixed top-left +
+   nowrap + max z-index is also the hidden-SEO-spam heuristic profile.
+   Double-clipping (host AND both children sr-only) raises that score;
+   in hidden mode the host clip alone suffices — unclip children there
+   (keep child clip in pill/overlay). Appended last in body: long-page
+   truncation / main-content scoring can drop the tail; h2 + status
+   role mitigate. Duplicate text+JSON (~16 KB JSON) can dominate the
+   extractor's page-text budget and truncate mid-JSON; readable text
+   must come first (spec order) — code currently appends the JSON
+   `<pre>` before the text section and has no "DarsNegar JSON:" label.
+3. **Spec/code drift to reconcile:** MUSE-BRIDGE.md:120-122,129-134,183
+   put role=status on the host and version "1.1"; code puts it on the
+   section (better — keeps JSON out of the live region) and
+   VERSION=1. Panel copy block promises version 1.1, a "DarsNegar
+   JSON:" line, and updated-at in the text; code delivers none of the
+   three (serializer header has status+clock only). SW copy block
+   (service-worker.js:331) still v1 script/data-* wording.
+   bridge-state.js:190 comment still says "script block".
+   TEST-PLAN.md:96 still points at `#darsnegar-bridge-data` only.
+4. **Body append trade-off accepted:** SPA wipe risk higher than <html>
+   (frameworks own body); observer re-pointed to body childList,
+   re-attach throttled/capped, fallback-move tested. Fixed 1px host:
+   no layout impact.
+5. **Privacy/photobomb/cleanup unchanged:** same capped tail+flags,
+   default off, plain-text pre via textContent (</script> inert),
+   hidden mode screenshot-clean, pill/overlay photobomb 🟡 stands,
+   teardown on stop/off/disconnect verified in code + tests. Slight
+   discoverability increase only: a11y tree / find-in-page / copy-all
+   now surface the text — same exposure class as before, already
+   warned in panel + PRIVACY.md.
+
+Plan B "dot" mode (only if coworker re-check still sees nothing):
+hidden-mode variant, same body/status-region/text+pre structure, host
+rendered not clipped: 1px (or 2px) fixed corner dot, opacity .01,
+pointer-events none, text inside at normal size but host
+overflow hidden + 1px box so glyphs don't paint beyond the dot —
+verify no visible text bleed at zoom. Setting: bridge mode
+`hidden` gains sub-option or 5th mode «نقطه» in panel next to پنهان,
+default remains sr-only hidden; enable only on failed re-check, warn
+it is marginally more screenshot-visible (1px at .01 opacity in
+slides, negligible) and more proctoring-detectable than sr-only.
