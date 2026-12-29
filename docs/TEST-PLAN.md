@@ -1,0 +1,148 @@
+# DarsNegar test plan
+
+Two parts: **Part A** is Amir's tiny test on his own PC (about 10 minutes,
+first run includes the model download). **Part B** is developer checks.
+Nothing is called "working" until Part A passes on Amir's machine — a green
+build or a test on someone else's Chrome doesn't count.
+
+## Part A — Amir's device test (Windows Chrome)
+
+### Before you start
+
+- Chrome updated (116+): `chrome://settings/help`.
+- DarsNegar loaded unpacked and pinned (README → Install).
+- Sound on, volume at a level where you clearly hear speech.
+- Pick a test video: any **Persian lecture/talk video with clear speech and
+  slides or a whiteboard** — e.g. a university lecture recording on Aparat
+  or YouTube, one speaker, not much background music. Bonus if the speaker
+  says امتحان or مهم at some point; if not, we still learn from the
+  transcript. Use a video, not a real class, for the first test.
+
+### Steps (exact clicks)
+
+1. Open the test video in a tab. Play it. Confirm you hear the speaker.
+2. Pause the video. Click the **DarsNegar icon** in the toolbar (while the
+   video tab is active). The side panel should open on the side.
+3. **First run only:** the panel downloads the Persian model (~34 MiB).
+   Watch the progress reach 100% / "ready". Note roughly how long it took.
+   If it errors, screenshot the panel and stop here — send that back.
+4. Click **Start** (شروع) in the panel.
+5. Press play on the video. **First check: you still hear the speaker at
+   normal volume.** If the tab goes silent, click **Stop** immediately
+   (sound should come back) and report "audio muted on start" — that's the
+   #1 bug we must know about.
+6. Let it play **3–5 minutes**. Watch the panel: a live line of Persian text
+   updating as the speaker talks, then finished lines with timestamps
+   stacking up. Slide thumbnails should appear when the picture changes.
+7. Switch to another tab for ~30 seconds, then come back. Transcription
+   should have continued; slides pause while you're away and resume when
+   you're back. (The video keeps playing in the background tab — if the
+   site pauses background playback, note that too.)
+8. Click **Stop** (پایان). Confirm: video sound still normal, panel shows
+   the finished session.
+9. Click **Export study pack**. Files should download (Markdown + JSON +
+   slide images). Open the `.md` file — it should contain the timestamped
+   transcript and ⭐ flags if any keyword was spoken.
+10. Click **Copy for Muse**, paste it somewhere (Notepad is fine) and check
+    it reads like a sensible prompt with the transcript/flags in it.
+11. Quick second run: Start again on the same tab for 30 seconds, then Stop.
+    It should start immediately (no model re-download) and stop cleanly.
+    This catches "second start is broken" teardown bugs.
+
+### What success looks like
+
+- [ ] Model downloaded once, progress shown, second run starts instantly.
+- [ ] Class/video audio **never goes silent** during recording or after Stop.
+- [ ] Live Persian text appears within a few seconds of speech and roughly
+      matches what was said (some word errors are OK — note how bad).
+- [ ] Finished segments have timestamps; ⭐ appears if امتحان/مهم/etc. was said.
+- [ ] Slide thumbnails appear on picture changes, not hundreds of duplicates.
+- [ ] Tab switch: transcript continues, slides pause/resume, no error spam.
+- [ ] Export downloads; `.md` opens and contains transcript + flags.
+- [ ] Second Start/Stop works; after Stop, no "recording" indicator remains.
+
+### If something fails, send back
+
+- Which step number, and what you saw vs. expected.
+- A screenshot of the panel (and of `chrome://extensions` if there's a red
+  **Errors** button on the DarsNegar card — click it and screenshot that too).
+- Your Chrome version (`chrome://settings/help`).
+- Whether audio was audible during/after, and the model-download % if it
+  stalled.
+- For bad transcription: 2–3 example lines — what was said vs. what it wrote.
+- Don't send a real class transcript/screenshots unless you want to; the
+  test-video results are enough.
+
+## Part B — developer checks
+
+### Load and reload
+
+- `chrome://extensions` → Developer mode on → **Load unpacked** → select the
+  `extension/` folder (contains `manifest.json`). After code changes, click
+  the card's reload (↻). Manifest/CSP/permission changes need the reload;
+  a fresh profile or removing/re-adding the extension is the cleanest check
+  for first-run model download.
+
+### Where the consoles are
+
+Each context has its own DevTools; errors don't appear in each other's
+consoles. Check all of them before saying "no errors".
+
+| Context | How to open its console |
+|---|---|
+| Service worker | `chrome://extensions` → DarsNegar card → **Inspect views: service worker**. Note: opening DevTools keeps the SW alive — close it when testing suspension behaviour. |
+| Side panel | Right-click inside the panel → **Inspect**. |
+| Offscreen document | `chrome://extensions` → DarsNegar card → **Inspect views** lists the offscreen page while it exists; or `chrome://inspect/#other` → find the offscreen document → inspect. It only exists while recording. |
+| ASR worker | From the offscreen document's DevTools: **Sources** panel shows the dedicated worker; its console output appears in the offscreen console with the worker as source. `chrome://inspect/#workers` also lists it. |
+| AudioWorklet | Errors surface in the offscreen document's console. For capture/stream state, `chrome://media-internals` shows the tab capture session. |
+| IndexedDB / storage | Any extension page DevTools → **Application** → IndexedDB (`darsnegar`) / Storage. Check segments/slides/model actually persisted, and quota via `navigator.storage.estimate()` in console. |
+
+### Functional checks
+
+- [ ] **Invocation order:** Start from panel opened on a *different* tab,
+      then switched to class tab → clear "click the icon on the class tab"
+      message, no hang, no muted tab.
+- [ ] **Double Start / double Stop / Stop with nothing recording:** all
+      idempotent, no thrown `createDocument` or teardown errors.
+- [ ] **Audio reroute:** `AudioContext.state === 'running'` asserted after
+      start; simulated suspended context → tracks stopped, tab audio
+      restored, error shown.
+- [ ] **Model first run:** fresh profile → progress, cache in IndexedDB,
+      offline second run works (DevTools Network → Offline, reload
+      extension, Start). Interrupted download (offline mid-fetch) → retry
+      succeeds, no corrupt cache.
+- [ ] **Network audit:** DevTools Network across panel/offscreen/worker for
+      a full session: the *only* requests are the one-time model fetch to
+      Hugging Face hosts. Nothing during recording.
+- [ ] **Slides:** static slide for 2 min → 1 kept image, not 15. Slide
+      change → new image within ~8 s. Tab switch → no screenshot of the
+      other tab, no quota errors in SW console. Cross-origin navigation in
+      class tab → slides pause with message, transcript unaffected.
+- [ ] **Flags:** play/speak sentences with امتحان، حتما (without ً),
+      سوال vs سؤال, ZWNJ variants (میان‌ترم / میان ترم) → flagged with
+      context; a sentence with no keyword → not flagged.
+- [ ] **Panel close mid-recording:** transcript keeps accumulating in
+      IndexedDB; reopening panel shows the session so far.
+- [ ] **SW suspension:** record, close SW DevTools, wait >30 s with class
+      tab inactive (slides skipping) → heartbeat/alarm keeps or revives
+      slide loop; return to class tab → slides resume. Verify state came
+      from persisted storage, not globals.
+- [ ] **Tab close mid-recording:** session finalized as interrupted,
+      offscreen closed, no zombie recording state, next Start works.
+- [ ] **ASR lag:** throttle CPU (DevTools Performance → CPU 4–6× slowdown)
+      → queue stays bounded, `droppedMs` surfaces in UI/stats, memory flat.
+- [ ] **Soak:** 10 min continuous speech video → Chrome Task Manager
+      (Shift+Esc) memory for the extension roughly flat after warm-up;
+      segment/slide counts sane. Only then extrapolate to 2 h.
+- [ ] **Export:** `.md`/`.json` parse, timestamps monotonic, flagged
+      segments carry context + nearest slide reference, slide files open,
+      multiple-download permission prompt (if Chrome shows one) is handled
+      or documented.
+- [ ] **Teardown:** after Stop — capture indicator gone, offscreen document
+      gone from Inspect views, worker terminated, tab audio normal, second
+      Start immediate. Repeat 5× Start/Stop; no growth in memory or
+      listeners.
+- [ ] **CSP:** shipped manifest CSP exactly; WASM loads, worker + worklet
+      load, model fetch allowed, no CSP violations in any console.
+- [ ] **Permissions:** manifest permissions match `docs/PRIVACY.md` table
+      exactly — no extras (`tabs`, `<all_urls>`, `scripting`) crept in.

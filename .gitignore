@@ -1,0 +1,46 @@
+# --- Model packs: downloaded at first run from Hugging Face, NEVER committed ---
+*.tzf
+models/
+model-cache/
+**/modelCache/
+
+# --- Node / build ---
+node_modules/
+dist/
+build/
+coverage/
+.npm
+.pnpm-store/
+*.tsbuildinfo
+
+# --- Extension packaging ---
+*.crx
+*.pem
+key.pem
+*.zip
+
+# --- Exports / study packs (user data, may contain class screenshots) ---
+exports/
+study-packs/
+darsnegar-*.md
+darsnegar-*.json
+slides/
+
+# --- Logs / env ---
+*.log
+.env
+.env.*
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# --- Editors ---
+.vscode/
+.idea/
+*.swp
+*~
+
+# NOTE: bundled .wasm engine files under extension/ ARE committed on purpose
+# (MV3 requires code in the package). Only model weights stay out.

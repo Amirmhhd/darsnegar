@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>درس‌نگار</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <header>
+      <h1>درس‌نگار</h1>
+      <span id="state-pill" class="pill">آماده</span>
+    </header>
+
+    <div id="error-banner" class="banner error" hidden>
+      <span id="error-text"></span>
+      <button id="error-dismiss" class="ghost" aria-label="بستن">✕</button>
+    </div>
+    <div id="notice" class="banner notice" hidden></div>
+
+    <section id="controls">
+      <button id="start-stop" class="primary">▶ شروع ضبط</button>
+      <button id="mark-moment" disabled>⭐ لحظه مهم</button>
+      <p class="hint">اول روی تب کلاس آیکن درس‌نگار را بزن، بعد شروع کن. وسط کلاس با دکمه‌ی ⭐ یا Alt+M لحظه‌ی مهم را علامت بزن تا همان لحظه اسلایدش گرفته شود.</p>
+      <div id="moment-notice" class="banner notice" hidden></div>
+      <div id="model-line">
+        <span id="model-status">مدل: …</span>
+        <progress id="model-progress" max="100" value="0" hidden></progress>
+        <button id="model-cancel" class="ghost" hidden>لغو دانلود</button>
+        <button id="model-retry" class="ghost" hidden>تلاش دوباره</button>
+      </div>
+      <p id="model-consent" class="hint" hidden>مدل فارسی یک‌بار دانلود می‌شود (۳۸ مگابایت)؛ بعدش آفلاین کار می‌کند. می‌توانی کلاس را شروع کنی؛ متن از وقتی مدل آماده شود می‌آید.</p>
+      <div id="live-line" hidden>
+        <span id="timer" dir="ltr">0:00</span>
+        <div id="level"><div id="level-fill"></div></div>
+      </div>
+      <div id="counts" class="hint"></div>
+      <div id="dropped" class="warn" hidden></div>
+      <div id="slides-paused" class="warn" hidden>
+        اسلایدها متوقف است؛ روی آیکن درس‌نگار در تب کلاس بزن تا ادامه پیدا کند. متن ادامه دارد.
+      </div>
+    </section>
+
+    <nav id="tabs" role="tablist">
+      <button data-tab="transcript" role="tab" aria-selected="true" class="tab active">متن</button>
+      <button data-tab="flagged" role="tab" aria-selected="false" class="tab">⭐ مهم <span id="flagged-count" aria-live="polite"></span></button>
+      <button data-tab="slides" role="tab" aria-selected="false" class="tab">اسلایدها</button>
+      <button data-tab="sessions" role="tab" aria-selected="false" class="tab">جلسه‌ها</button>
+      <button data-tab="settings" role="tab" aria-selected="false" class="tab">تنظیمات</button>
+    </nav>
+
+    <main>
+      <section id="tab-transcript" class="tab-page">
+        <div id="partial" hidden aria-live="off">
+          <div class="partial-label">🎙 در حال شنیدن…</div>
+          <div id="partial-text"></div>
+        </div>
+        <div id="segments"></div>
+        <p id="segments-empty" class="hint">🎙 روی تب کلاس آیکن درس‌نگار را بزن و شروع کن؛ متن زنده‌ی فارسی اینجا می‌آید.</p>
+      </section>
+
+      <section id="tab-flagged" class="tab-page" hidden>
+        <div id="flagged-list"></div>
+        <p id="flagged-empty" class="hint">⭐ وقتی استاد بگوید «امتحان» یا «مهم»، اینجا علامت می‌خورد؛ خودت هم با دکمه‌ی ⭐ لحظه مهم یا Alt+M می‌توانی علامت بزنی.</p>
+      </section>
+
+      <section id="tab-slides" class="tab-page" hidden>
+        <div id="slides-grid"></div>
+        <p id="slides-empty" class="hint">هنوز اسلایدی نیست. اسلاید فقط وقتی تب کلاس جلو است گرفته می‌شود.</p>
+      </section>
+
+      <section id="tab-sessions" class="tab-page" hidden>
+        <div id="export-box">
+          <p class="hint" id="export-title">خروجی جلسه‌ی انتخاب‌شده:</p>
+          <div class="row">
+            <button id="export-zip">📦 بسته‌ی مطالعه (zip)</button>
+            <button id="export-md">متن (md)</button>
+            <button id="export-json">JSON</button>
+            <button id="copy-claude">📋 کپی برای Muse</button>
+          </div>
+        </div>
+        <div id="sessions-list"></div>
+        <p id="sessions-empty" class="hint">جلسه‌ای ذخیره نشده.</p>
+      </section>
+
+      <section id="tab-settings" class="tab-page" hidden>
+        <label for="keywords">کلمه‌های مهم (با ویرگول یا خط جدید):</label>
+        <textarea id="keywords" rows="5" dir="rtl" placeholder="امتحان، مهم، حتماً، نمره، حذف…"></textarea>
+        <div class="row">
+          <button id="keywords-save">ذخیره</button>
+          <button id="keywords-reflag">علامت‌گذاری دوباره‌ی این جلسه</button>
+        </div>
+        <label for="model-select">مدل:</label>
+        <select id="model-select">
+          <option value="fa">فارسی (fa)</option>
+          <option value="en-fa">انگلیسی-فارسی (en-fa)</option>
+        </select>
+        <div class="row">
+          <button id="close-model">آزاد کردن مدل از حافظه</button>
+        </div>
+        <p id="storage-line" class="hint"></p>
+        <p class="hint">
+          صدا هیچ‌وقت از این دستگاه بیرون نمی‌رود. مدل فقط بار اول از Hugging Face دانلود می‌شود
+          (حدود ۳۸ مگابایت) و بعد روی همین دستگاه می‌ماند.
+        </p>
+      </section>
+    </main>
+
+    <script type="module" src="sidepanel.js"></script>
+  </body>
+</html>
