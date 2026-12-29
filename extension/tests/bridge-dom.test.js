@@ -275,21 +275,35 @@ test('foreign element squatting on the id gets a suffixed bridge id', () => {
   assert.equal(env.ports[0].posted[0].id, 'darsnegar-bridge-2');
 });
 
-test('hidden mode: sr-only host in body, text first, announcer, JSON pre', () => {
+test('hidden mode: 3px low-opacity dot in body, no clip, text first, JSON pre', () => {
   const env = makeEnv();
   env.load();
   env.send({ type: 'bridge-state', payload: payload(), settings: { mode: 'hidden' } });
   const host = env.host();
-  // Host in <body> (a11y/text readers scan body), sr-only on host itself.
+  // Host in <body>. Hidden v2: NO clip/clipPath/sr-only anywhere —
+  // field proof: the browser reader filters clipped 1px elements
+  // (pill/overlay surfaced, sr-only hidden did not). A 3px dot at
+  // opacity .05 with 1px font is present for the reader, invisible
+  // to Amir.
   assert.equal(host.parentNode, env.document.body);
   assert.equal(host.style.position, 'fixed');
-  assert.equal(host.style.width, '1px');
-  assert.equal(host.style.height, '1px');
+  assert.equal(host.style.bottom, '0');
+  assert.equal(host.style.right, '0'); // inline-start on RTL page
+  assert.equal(host.style.left, 'auto');
+  assert.equal(host.style.width, '3px');
+  assert.equal(host.style.height, '3px');
   assert.equal(host.style.overflow, 'hidden');
-  assert.equal(host.style.clip, 'rect(0 0 0 0)');
-  assert.equal(host.style.clipPath, 'inset(50%)');
-  assert.equal(host.style.whiteSpace, 'nowrap');
+  assert.equal(host.style.clip, 'auto');
+  assert.equal(host.style.clipPath, 'none');
+  assert.equal(host.style.opacity, '0.05');
+  assert.equal(host.style.fontSize, '1px');
+  assert.equal(host.style.lineHeight, '1');
+  assert.equal(host.style.color, '#888');
+  assert.equal(host.style.margin, '0');
+  assert.equal(host.style.padding, '0');
+  assert.equal(host.style.border, '0');
   assert.equal(host.style.pointerEvents, 'none');
+  assert.equal(host.style.zIndex, '2147483647');
   assert.notEqual(host.style.display, 'none');
   assert.equal(host.getAttribute('aria-hidden'), null);
   // Order: readable text FIRST, announcer, JSON label, JSON pre last
@@ -309,9 +323,10 @@ test('hidden mode: sr-only host in body, text first, announcer, JSON pre', () =>
   assert.equal(text.getAttribute('aria-live'), 'off');
   assert.equal(text.getAttribute('aria-label'), 'DarsNegar live transcript');
   assert.equal(text.getAttribute('aria-hidden'), null);
-  // Hidden mode: host clip alone; children unclipped (no double-clip).
+  // Hidden mode: children unclipped, inheriting the host's 1px font.
   assert.equal(text.style.clip, 'auto');
   assert.equal(text.style.clipPath, 'none');
+  assert.equal(text.style.fontSize, 'inherit');
   assert.equal(text.style.width, 'auto');
   assert.notEqual(text.style.display, 'none'); // readers strip display:none
   const announcer = announcerOf(host);
@@ -340,6 +355,8 @@ test('hidden mode: sr-only host in body, text first, announcer, JSON pre', () =>
   assert.equal(data.getAttribute('type'), null);
   assert.equal(data.getAttribute('aria-live'), 'off');
   assert.equal(data.style.clip, 'auto'); // unclipped child in hidden mode
+  assert.equal(data.style.clipPath, 'none');
+  assert.equal(data.style.fontSize, 'inherit');
   assert.notEqual(data.style.display, 'none');
   assert.equal(visualOf(host).style.display, 'none');
   assert.equal(host.getAttribute('data-mode'), 'hidden');
@@ -359,6 +376,8 @@ test('pill and overlay modes render in shadow DOM, RTL-aware corners', () => {
   assert.equal(env.host().style.overflow, 'visible');
   assert.equal(env.host().style.clip, 'auto');
   assert.equal(env.host().style.clipPath, 'none');
+  assert.equal(env.host().style.opacity, '1'); // dot opacity restored
+  assert.equal(env.host().style.fontSize, '');
   assert.equal(env.host().parentNode, env.document.body);
   // Visual modes: host is unclipped anchor, so light-DOM children clip.
   assert.equal(textNodeOf(env.host()).style.clip, 'rect(0 0 0 0)');
@@ -390,11 +409,15 @@ test('pill and overlay modes render in shadow DOM, RTL-aware corners', () => {
   assert.match(visual.textContent, /لحظه‌های مهم/);
   assert.match(visual.textContent, /این رو هم حتما/); // live partial
   assert.equal(env.host().style.clipPath, 'none'); // overlay host unclipped
-  // Back to hidden: host sr-only again.
+  // Back to hidden: 3px dot again, no clip anywhere.
   env.send({ type: 'bridge-state', payload: payload(), settings: { mode: 'hidden' } });
-  assert.equal(env.host().style.width, '1px');
-  assert.equal(env.host().style.clip, 'rect(0 0 0 0)');
+  assert.equal(env.host().style.width, '3px');
+  assert.equal(env.host().style.height, '3px');
+  assert.equal(env.host().style.opacity, '0.05');
+  assert.equal(env.host().style.clip, 'auto');
+  assert.equal(env.host().style.clipPath, 'none');
   assert.equal(textNodeOf(env.host()).style.clip, 'auto'); // unclipped again
+  assert.equal(textNodeOf(env.host()).style.fontSize, 'inherit');
   assert.equal(visual.scrollTop, visual.scrollHeight); // pinned to bottom
 });
 

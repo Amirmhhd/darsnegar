@@ -7,12 +7,13 @@
 کامپیوتر شما بیرون نمی‌رود.
 
 > **Status: v0.1.0 works on Amir's PC** (confirmed 2026-12-29: live
-> transcription, flags, slides, and export all working). **v0.2.1 is
+> transcription, flags, slides, and export all working). **v0.2.2 is
 > unreleased and untested** — v0.2.0 added the Muse bridge + optimizer,
 > but the coworker Muse in the browser could not see the bridge (it reads
 > accessibility/text, not raw DOM; the JSON script block was stripped from
-> its view). v0.2.1 reworks the bridge as a screen-reader-only
-> accessibility status region with plain-text JSON (contract v1.1 in
+> its view), and v0.2.1's screen-reader-only hidden mode was filtered by
+> its reader too, while pill/overlay were visible. v0.2.2 renders hidden
+> mode as a 3 px, `opacity:.05` corner dot with no clip (contract v1.1 in
 > [docs/MUSE-BRIDGE.md](docs/MUSE-BRIDGE.md)). Treat v0.2.x claims as
 > "built to do this" until the coworker Muse re-check + bridge test matrix
 > in [docs/TEST-PLAN.md](docs/TEST-PLAN.md) pass on Amir's machine.
@@ -145,15 +146,18 @@ timestamps, a capped tail of recent transcript, and the live partial line,
 as readable text plus the same data as plain-text JSON in a `<pre>`
 (`#darsnegar-bridge-data`). Plain text matters: v0.2.0 put the JSON in a
 `<script>` block and Muse's text reader stripped it — the bridge was
-invisible to it. v0.2.1 uses screen-reader-only styling (invisible on
-screen, present in the accessibility tree) and no script element.
+invisible to it. v0.2.1 removed the script element but hid the text
+screen-reader-only (clipped 1×1), which the reader filtered too, even
+though it saw pill/overlay. v0.2.2 renders hidden mode as a genuinely
+rendered 3 px dot at `opacity:.05`, no clip anywhere.
 
 **Modes** (panel setting «پل موزه», applied live, persisted):
 
 - **Off** (خاموش) — nothing is injected. **This is the default.**
-- **Hidden** (پنهان) — accessibility text only, invisible on screen
-  (screen-reader-only CSS). Muse reads the status region from the page
-  text; a screenshot shows nothing.
+- **Hidden** (پنهان) — a 3 px, `opacity:.05` dot in a page corner:
+  practically invisible, but rendered (no clip), so Muse reads the
+  status region from the page text. The dot may barely appear in
+  screenshots / screen-share.
 - **Pill** (نشان کوچک) — tiny corner badge (● recording, elapsed, ⭐ count).
   Screenshot-readable at a glance; the status-region text still carries
   the full tail.
@@ -171,11 +175,10 @@ region as "not recording", and draft answers for you to send yourself —
 never post or speak as you. Page-text reading (hidden/pill/overlay) gives
 exact text and timestamps; screenshot reading (pill/overlay) gives status
 at a glance — combine both with Muse's own view of slides/chat, which the
-extension deliberately does not scrape. If hidden mode still doesn't
-surface in Muse's page text, the documented Plan B is a 1 px,
-`opacity:.01` corner dot carrying the same text (see
-[docs/MUSE-BRIDGE.md](docs/MUSE-BRIDGE.md)) — not shipped unless the
-v0.2.1 re-check fails.
+extension deliberately does not scrape. Hidden mode is the dot described
+above because field tests proved Muse's reader filters clipped
+screen-reader-only geometry while keeping rendered elements (see
+[docs/MUSE-BRIDGE.md](docs/MUSE-BRIDGE.md)).
 
 **Read this before enabling:** any script on the class page can read the
 bridge element — the platform and anything it embeds included. Exposure is
@@ -183,8 +186,9 @@ capped (tail + flags only, never the full transcript, audio, slides, or
 URL/tokens), the element is removed on Stop, and nothing is written to page
 storage. A visible pill/overlay also shows if you share your screen, is
 detectable by DOM-scanning proctoring tools, and **can appear in
-DarsNegar's own slide screenshots** (photobomb) and thus in the study pack —
-hidden mode avoids all three. Full details:
+DarsNegar's own slide screenshots** (photobomb) and thus in the study pack.
+Hidden mode's 3 px dot may also barely appear in screenshots/screen-share,
+but carries no readable text visually. Full details:
 [docs/PRIVACY.md](docs/PRIVACY.md) and
 [docs/MUSE-BRIDGE.md](docs/MUSE-BRIDGE.md).
 
@@ -223,17 +227,18 @@ scripts can read it. Full details, including why each permission exists:
   it only works while the class tab is the one you invoked DarsNegar on.
   Cross-origin navigation (e.g. LMS → Skyroom redirect) pauses the bridge
   and slide capture until you click the icon again; transcription continues.
-- **Bridge visibility cuts both ways.** Hidden mode is invisible in
-  screenshots (accessibility-text read only); pill/overlay are
-  screenshot-readable but visible on screen-share, detectable, and can
-  photobomb slide screenshots. Fullscreen class video hides pill/overlay
-  (the element is not in the fullscreen subtree); hidden text mode still
-  works.
-- **v0.1.0 is proven on Amir's PC; v0.2.1 is not yet.** v0.2.0's bridge was
+- **Bridge visibility cuts both ways.** Hidden mode is a 3 px,
+  `opacity:.05` dot (page-text read; may barely show in screenshots);
+  pill/overlay are screenshot-readable but visible on screen-share,
+  detectable, and can photobomb slide screenshots. Fullscreen class video
+  hides pill/overlay (the element is not in the fullscreen subtree);
+  hidden dot mode still works as page text.
+- **v0.1.0 is proven on Amir's PC; v0.2.2 is not yet.** v0.2.0's bridge was
   invisible to the coworker Muse (script-JSON stripped by its text
-  reader); v0.2.1's status-region fix needs the coworker re-check plus the
-  matrix in [docs/TEST-PLAN.md](docs/TEST-PLAN.md) on his machine before
-  it's called working.
+  reader) and v0.2.1's clipped hidden mode was filtered too, while
+  pill/overlay were seen; v0.2.2's dot geometry needs the coworker
+  re-check plus the matrix in [docs/TEST-PLAN.md](docs/TEST-PLAN.md) on
+  his machine before it's called working.
 
 ## Roadmap
 
@@ -246,11 +251,14 @@ scripts can read it. Full details, including why each permission exists:
   on duplicate slides — and reduced heartbeat/storage churn). **Suggestion
   only, as always: Muse drafts, Amir reads and sends it himself. The
   extension never auto-posts, auto-sends, or speaks.**
-- **v0.2.1 (unreleased, untested):** bridge contract v1.1 — screen-reader-
-  only `role="status"` region on `document.body`, JSON as plain text in a
-  `<pre>`, Copy-for-Muse text updated — after the coworker Muse reported
-  the v0.2.0 bridge invisible to its accessibility/text reader. Plan B
-  (1 px `opacity:.01` dot) documented if sr-only still doesn't surface.
+- **v0.2.1 (unreleased):** bridge contract v1.1 — `role="status"` region
+  on `document.body`, JSON as plain text in a `<pre>`, Copy-for-Muse text
+  updated — after the coworker Muse reported the v0.2.0 bridge invisible
+  to its accessibility/text reader. Its clipped hidden mode was then
+  filtered in the field too (pill/overlay visible).
+- **v0.2.2 (unreleased, untested):** hidden mode rendered as a 3 px,
+  `opacity:.05` corner dot, no clip anywhere — geometry only, contract
+  unchanged. Coworker re-check is the gate.
 - Later ideas: tier-3 attention moments surfaced in panel/bridge, better
   flag ranking (negation handling), per-course keyword lists, session
   search.

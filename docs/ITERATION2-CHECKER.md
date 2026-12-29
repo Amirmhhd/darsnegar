@@ -442,3 +442,62 @@ verify no visible text bleed at zoom. Setting: bridge mode
 default remains sr-only hidden; enable only on failed re-check, warn
 it is marginally more screenshot-visible (1px at .01 opacity in
 slides, negligible) and more proctoring-detectable than sr-only.
+
+---
+
+## Hidden-dot re-audit (2026-12-30, field round 2)
+
+Field facts: coworker reader surfaces pill/overlay, filters sr-only
+hidden (1px + clip/clip-path) even on the correct tab; host proven in
+DOM by Amir's console query. Builder redesigned hidden as a dot:
+3px×3px fixed bottom inline-start corner, opacity .05, font 1px/1,
+color #888, overflow hidden, children unclipped inheriting 1px font.
+
+**Verdict: SHIP for coworker re-check.** No 🔴/🟠 in code. This is a
+probe, not proof: whether the reader surfaces it is exactly what the
+re-check decides.
+
+Verified in code (`extension/src/bridge/bridge.js`):
+- Hidden: no clip/clipPath anywhere (host `clip:auto;clip-path:none`,
+  children unclipped), no display:none/visibility/aria-hidden on host
+  or light-DOM children (only shadow visual display:none, as before),
+  no 0×0. Placeholder render before first push is already the dot.
+- Mode switching resets every host property both ways (pill/overlay:
+  0×0 anchor, opacity 1, font/line/color cleared, children clip;
+  back to hidden: dot restored, children unclip). Off/remove/
+  disconnect/page-wipe teardown unchanged, element fully removed.
+- Layout: fixed + pointer-events none + overflow hidden = no page
+  layout, no scrollbar, no click blocking. Privacy payload, caps,
+  default-off, textContent-only all unchanged.
+- Tests: bridge-dom 15/15 (dot geometry/opacity/no-clip asserted,
+  switching both ways); full suite 168/168 on rerun (first run hit
+  the known flaky serialize-timing assert under load).
+
+Residual extractor-pruning risks, ranked:
+1. 🟠 `overflow:hidden` on a 3px box: child text geometry is almost
+   entirely outside the host's visible rect. A reader intersecting
+   text rects with ancestors/viewport may still prune every line
+   despite no clip-path. This is the most likely failure if the
+   re-check still sees nothing.
+2. 🟠 Opacity .05 + 1px font + #888: below common "invisible"
+   thresholds (opacity <0.1, font <2px, near-zero contrast). Any one
+   may independently trigger pruning.
+3. 🟡 Fixed corner + max z-index + tiny box remains the hidden-SEO
+   heuristic profile; semantic h2/li + role=status announcer and
+   text-first order mitigate.
+4. 🟡 Photobomb/screen-share/proctoring: 3px at .05 grey in the
+   bottom corner of slide screenshots — negligible at normal zoom,
+   a faint smudge under pixel-diff/zoom. Strictly more visible than
+   sr-only, far less than pill. Acceptable for hidden's purpose;
+   panel warning copy should eventually say "nearly invisible dot",
+   not "invisible".
+
+Escalation ladder if the dot is still filtered (one variable per
+step, coworker re-check between steps):
+1. 8×8px, opacity .1, font 2px (keep overflow hidden).
+2. Drop `overflow:hidden` (overflow visible; 2px text paints a few
+   tiny lines at the corner, rest flows past viewport bottom).
+3. 16×16px, opacity .15, font 3px.
+4. Give up on near-invisible: hidden becomes a mini status line
+   (~120×16px, opacity .2, font 6px, one readable line) — or simply
+   recommend pill, already field-proven visible.

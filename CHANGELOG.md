@@ -3,6 +3,23 @@
 Plain record of what shipped and what is still unproven. A version is only
 "working" after Amir runs it on his PC; unreleased entries say so.
 
+## v0.2.2 — unreleased
+
+Hidden bridge mode geometry fix. **Not yet tested on Amir's PC** — the
+coworker Muse re-check (does it now see hidden mode?) is the gate.
+
+### Fixed
+
+- **Hidden mode filtered by Muse's reader (v0.2.1 field proof):** on the
+  exact recording tab, the coworker Muse still could not see the
+  screen-reader-only clipped bridge, while pill and overlay were visible
+  to it. Its reader filters clip geometry as invisible. Hidden mode now
+  renders as a **3 px dot at `opacity:.05` in a page corner, no clip
+  anywhere** — practically invisible to Amir, genuinely rendered like the
+  modes the reader already sees. DOM contract unchanged (ids, readable
+  text, plain-text JSON, caps); panel label/warning updated (the tiny dot
+  may barely appear in screenshots / screen-share).
+
 ## v0.2.1 — unreleased
 
 Bridge accessibility fix. **Not yet tested on Amir's PC** — the coworker

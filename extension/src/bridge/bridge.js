@@ -6,13 +6,17 @@
 // extension) can read it. Live-tested 2026-12-30: that reader reads the
 // page like a text/accessibility reader, NOT raw DOM — display:none,
 // aria-hidden and JSON <script> blocks are stripped for it. So the host
-// lives in <body>, hidden mode is screen-reader-only clip (invisible to
-// Amir, present in the accessibility tree), the transcript is semantic
+// lives in <body>, hidden mode is a tiny low-opacity dot (see below),
+// the transcript is semantic
 // heading/list lines (aria-live=off: snapshot readers don't need
 // announcements, and a live transcript would spam real screen readers),
 // a SMALL role=status announcer (status changes + newly flagged only),
 // and the JSON is plain text in a <pre> after the readable text, never
-// a script. See
+// a script. Field proof 2026-12-30, round 2: the reader ALSO filters
+// 1px clip/clip-path sr-only elements (pill/overlay visible, hidden
+// not), so hidden mode is now a 3px, opacity:.05, 1px-font dot at the
+// bottom corner — no clip anywhere, effectively invisible to Amir but
+// geometrically present for the reader. See
 // docs/MUSE-BRIDGE.md for the contract and docs/ITERATION2-CHECKER.md
 // for the risks this code is shaped by.
 //
@@ -261,34 +265,52 @@
     if (!host) return;
     var hs = host.style;
     hs.position = 'fixed';
-    hs.top = '0';
-    hs.left = '0';
     hs.zIndex = '2147483647';
     hs.pointerEvents = 'none';
+    hs.margin = '0';
+    hs.padding = '0';
+    hs.border = '0';
     if (settings && (settings.mode === 'pill' || settings.mode === 'overlay')) {
       // Visual modes: zero-size anchor, overflow visible so the shadow
       // pill/overlay is not clipped by the host box.
+      hs.top = '0';
+      hs.bottom = 'auto';
+      hs.left = '0';
+      hs.right = 'auto';
       hs.width = '0';
       hs.height = '0';
       hs.overflow = 'visible';
       hs.clip = 'auto';
       hs.clipPath = 'none';
       hs.whiteSpace = 'normal';
-      hs.margin = '0';
+      hs.opacity = '1';
+      hs.fontSize = '';
+      hs.lineHeight = '';
+      hs.color = '';
     } else {
-      // Hidden: screen-reader-only on the HOST itself. Invisible to
-      // Amir, present in the accessibility tree for the browser reader.
-      // Never display:none / visibility:hidden / aria-hidden / 0x0 —
-      // readers prune all of those.
-      hs.width = '1px';
-      hs.height = '1px';
+      // Hidden v2 (field-proven): NO clip/clipPath/sr-only — the
+      // browser reader filters clipped 1px elements out of its
+      // accessibility/text snapshot even though pill/overlay surface.
+      // A 3px dot at the bottom inline-start corner, opacity .05,
+      // 1px font: geometrically present for the reader, effectively
+      // invisible to Amir. Never display:none / visibility:hidden /
+      // aria-hidden — readers prune all of those.
+      var rtl = (document.documentElement.getAttribute('dir') || '')
+        .toLowerCase() === 'rtl';
+      hs.top = 'auto';
+      hs.bottom = '0';
+      hs.left = rtl ? 'auto' : '0';
+      hs.right = rtl ? '0' : 'auto';
+      hs.width = '3px';
+      hs.height = '3px';
       hs.overflow = 'hidden';
-      hs.clip = 'rect(0 0 0 0)';
-      hs.clipPath = 'inset(50%)';
-      hs.whiteSpace = 'nowrap';
-      hs.margin = '-1px';
-      hs.padding = '0';
-      hs.border = '0';
+      hs.clip = 'auto';
+      hs.clipPath = 'none';
+      hs.whiteSpace = 'normal';
+      hs.opacity = '0.05';
+      hs.fontSize = '1px';
+      hs.lineHeight = '1';
+      hs.color = '#888';
     }
   }
 
@@ -311,10 +333,11 @@
   }
 
   function unclip(node) {
-    // Hidden mode: the HOST clip alone hides everything; children stay
-    // unclipped (double-clipping looks like hidden-spam heuristics to
-    // extractors). Pill/overlay clip children instead, since the host
-    // is an unclipped anchor there and light-DOM text must not paint.
+    // Hidden mode: no clip on host or children (reader filters it);
+    // the 3px/opacity host box alone keeps it off Amir's screen, and
+    // children inherit its 1px font. Pill/overlay clip children
+    // instead, since the host is an unclipped anchor there and
+    // light-DOM text must not paint.
     var s = node.style;
     s.position = 'static';
     s.width = 'auto';
@@ -326,6 +349,10 @@
     s.margin = '0';
     s.padding = '0';
     s.border = '0';
+    s.fontSize = 'inherit';
+    s.lineHeight = 'inherit';
+    s.color = 'inherit';
+    s.opacity = '1';
     s.pointerEvents = 'none';
   }
 

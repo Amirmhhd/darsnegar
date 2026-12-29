@@ -1,8 +1,10 @@
 # Muse Bridge — live transcript inside the class page (iteration 2 spec)
 
-Status: implemented as v0.2.0 (checker SHIP, pushed to GitHub); **v0.2.1
-accessibility fix (contract v1.1 below) is built but untested** until the
-coworker Muse re-checks on Amir's PC. v0.1 works on Amir's PC.
+Status: implemented as v0.2.0 (checker SHIP, pushed to GitHub); v0.2.1
+accessibility fix (contract v1.1 below) was field-tested and its hidden
+mode still did not surface; **v0.2.2 hidden-dot rendering is built but
+untested** until the coworker Muse re-checks on Amir's PC. v0.1 works
+on Amir's PC.
 
 > **Field report that forced v1.1 (2026-12-30):** the coworker Muse in
 > the browser could not see the v1 bridge at all. It reads the page as an
@@ -12,6 +14,16 @@ coworker Muse re-checks on Amir's PC. v0.1 works on Amir's PC.
 > it. Fix, per its own suggestion: screen-reader-only CSS (invisible to
 > Amir, present in the accessibility tree), `role="status"` +
 > `aria-live="polite"`, and JSON as plain text — no script element.
+>
+> **Field proof, round 2 (2026-12-30):** on the exact recording tab, the
+> coworker Muse still could not see hidden mode, while pill and overlay
+> were visible to it. Conclusion: its reader filters screen-reader-only
+> clip geometry (1×1 px, `clip`/`clip-path`) as invisible, whatever the
+> accessibility tree says. v0.2.2 therefore renders hidden mode as a
+> **3 px dot at `opacity:.05` in a page corner, no clip anywhere** —
+> effectively invisible to Amir, but genuinely rendered, like the modes
+> the reader already sees. Contract (ids, text, JSON, caps) unchanged;
+> only hidden-mode geometry changed.
 
 ## Why
 
@@ -103,7 +115,7 @@ Why this preserves the v0.1 guarantees:
 | `file://` page | Needs "Allow access to file URLs" toggle; notice says exactly that. |
 | Cross-origin iframe player | Bridge in top frame, works; overlay may cover iframe corner — position setting solves it. |
 | Strict page CSP | Content scripts in isolated world are not bound by page CSP for their own code/styles in shadow DOM; inline `style` attributes on the host element can be blocked by `style-src` in rare cases — set host styles via `element.style` properties from the isolated world and keep critical layout in shadow `<style>`. Verify in manual matrix. |
-| Fullscreen class | Element is in the document, not the fullscreen subtree → pill/overlay invisible in fullscreen; hidden mode still readable as accessibility text. Note in settings help text. |
+| Fullscreen class | Element is in the document, not the fullscreen subtree → pill/overlay invisible in fullscreen; hidden dot still readable as page text. Note in settings help text. |
 | Page has element with same id | Bridge checks for its own marker attribute; foreign `#darsnegar-bridge` → suffix the id (`#darsnegar-bridge-2`) and report actual id to panel so Amir/Muse use the right one. Practically never happens; cheap to handle. |
 
 ## DOM contract (version 1.1 — accessibility-first)
@@ -118,14 +130,16 @@ In that view `display:none` and `aria-hidden` subtrees are removed,
 `data-*` attributes are not surfaced. Anything Muse must see has to be
 ordinary readable text in the accessibility tree. So v1.1 puts the
 readable text first, the JSON as plain text in a `<pre>`, marks the host
-`role="status"` / `aria-live="polite"`, appends it to `document.body`
-(extractors walk the body), and hides it screen-reader-only style —
-never `display:none`, never `aria-hidden`. `data-*` attributes remain
+`role="status"` / `aria-live="polite"`, and appends it to
+`document.body` (extractors walk the body) — never `display:none`,
+never `aria-hidden`, and (learned in round 2) never clip-hidden either:
+the reader filters sr-only clip geometry too. Hidden mode is rendered
+as a tiny near-transparent dot instead (see below). `data-*` attributes remain
 for raw-DOM tooling/debugging only; nothing load-bearing lives solely in
 an attribute or a script block.
 
 ```html
-<!-- appended to document.body; sr-only styles in hidden mode (see below) -->
+<!-- appended to document.body; dot geometry in hidden mode (see below) -->
 <div id="darsnegar-bridge" role="status" aria-live="polite"
      aria-label="DarsNegar live transcript"
      data-darsnegar-version="1.1"
@@ -159,20 +173,28 @@ an attribute or a script block.
 </div>
 ```
 
-Screen-reader-only host CSS (hidden mode; pill/overlay keep the readable
-section + JSON sr-only and show only the shadow visual):
+Hidden-mode host geometry (v0.2.2 dot; pill/overlay show their shadow
+visual and keep the readable section + JSON rendered the same unclipped
+way inside the host):
 
 ```css
 #darsnegar-bridge{
-  position:fixed; width:1px; height:1px;
-  overflow:hidden; clip:rect(0 0 0 0);
-  white-space:nowrap; pointer-events:none;
+  position:fixed; /* page corner */
+  width:3px; height:3px; opacity:.05;
+  overflow:hidden; font-size:1px;
+  pointer-events:none;
+  /* NO clip / clip-path anywhere */
 }
 ```
 
-Invisible to Amir, present in the accessibility tree — that combination
-is the whole point. No `display:none`, no `visibility:hidden`, no
-`aria-hidden` anywhere on the host or its light-DOM children.
+Why not screen-reader-only clip: field proof (round 2 above) — the
+coworker Muse's reader filters clipped 1×1 geometry as invisible, while
+genuinely rendered pill/overlay surface fine. A 3 px dot at `opacity:.05`
+is rendered like those modes, so the reader should keep it, and is
+practically invisible to Amir. Tradeoff, stated in panel help: the dot
+may barely appear in slide screenshots / screen-share. No
+`display:none`, no `visibility:hidden`, no `aria-hidden`, no clip
+anywhere on the host or its light-DOM children.
 
 Rules:
 
@@ -237,26 +259,17 @@ re-renders).
 
 - **off** — no injection at all. Default for upgraders until Amir opts in
   (see Privacy); panel shows a one-time enable hint on first start.
-- **hidden** — accessibility text only. Host uses screen-reader-only CSS
-  (exact block in the contract above: `position:fixed; width:1px;
-  height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap;
-  pointer-events:none`), **not** `display:none`, not
-  `visibility:hidden`, not `aria-hidden`: those remove content from the
-  accessibility tree — proven in the field, the v1 bridge was invisible
-  to Muse for exactly this class of reason. Sr-only text stays in the
-  accessibility tree, is invisible in screenshots, and takes no layout
-  space. Tradeoff to state in help text: Muse must read the page text
-  in this mode; a screenshot alone shows nothing.
-
-**Plan B (documented fallback, not shipped):** if sr-only still doesn't
-surface in Muse's page text on re-check, switch hidden mode to a 1 px
-dot in a page corner at `opacity:.01` carrying the same status-region
-text — practically invisible to Amir, but rendered (not clipped), so
-text extractors that skip clipped/sr-only content still read it. Only
-adopt if the v1.1 re-check fails; it is slightly more visible and more
-likely to photobomb slide screenshots than sr-only.
+- **hidden** — a 3 px dot at `opacity:.05` in a page corner carrying the
+  same status-region text + plain-text JSON, **no clip anywhere** (exact
+  geometry in the contract above). This is the old Plan B, adopted after
+  field proof that the coworker Muse's reader filters screen-reader-only
+  clip geometry while seeing rendered pill/overlay. Practically invisible
+  to Amir; Muse reads it from the page text, not a screenshot. Tradeoff
+  stated in panel help: the tiny dot may barely appear in slide
+  screenshots / screen-share.
 - **pill** — small corner badge in shadow DOM: `● درس‌نگار 26:51 · ⭐۷`
-  plus last flagged line truncated. Readable section stays clip-hidden.
+  plus last flagged line truncated. Readable section stays rendered
+  unclipped inside the host (no clip anywhere — see hidden).
   This is the screenshot-friendly minimum: Muse sees recording state +
   flagged count at a glance, DOM gives the rest.
 - **overlay** — readable panel in shadow DOM: status line, ⭐ flagged
@@ -278,7 +291,8 @@ gets DOM + screenshot signal, class UI stays unobstructed.
 
 New panel section «پل موزه» (Muse bridge), plain Persian labels:
 
-- Mode radio: خاموش / پنهان (فقط متن) / نشان کوچک / پنل روی صفحه
+- Mode radio: خاموش / پنهان (نقطه‌ی تقریباً نامرئی گوشه صفحه؛ Muse
+  می‌خواندش) / نشان کوچک / پنل روی صفحه
 - Size (S/M/L), corner, opacity slider, font size — shown only in overlay
 - Toggles: نمایش متن زنده (partial), لحظه‌های مهم (flagged),
   متن اخیر (recent tail) — each also gates that part of the DOM payload
@@ -337,8 +351,9 @@ answers for me to send myself; never post or speak as me.
 ```
 
 Screenshot guidance: pill/overlay modes are screenshot-readable (status,
-⭐ count, last flag / full tail in overlay); hidden mode is
-accessibility-text-only. For slide+transcript matching Muse should
+⭐ count, last flag / full tail in overlay); hidden mode is a 3 px
+`opacity:.05` dot — page-text-readable, and at most barely visible in a
+screenshot. For slide+transcript matching Muse should
 screenshot as usual and read the status-region text for timestamps — the
 bridge deliberately carries no images.
 
@@ -378,10 +393,11 @@ format past 1 h, deterministic output, empty session.
 
 Manual matrix (Amir's PC, ~10 min): Skyroom/Meet tab + YouTube Persian
 lecture; each mode (off/hidden/pill/overlay S/M/L, corners, opacity);
-**v1.1 gate: coworker Muse in browser finds the DarsNegar status region
-in its page text (hidden mode) and reports last flag + updated-at** — if
-it still sees nothing, Plan B dot mode above is next;
-screenshot shows pill/overlay, hidden shows nothing; same-origin reload
+**v0.2.2 gate: coworker Muse in browser finds the DarsNegar status
+region in its page text (hidden dot mode) and reports last flag +
+updated-at** — sr-only clip already failed this gate in the field while
+pill/overlay passed, so a pass here isolates geometry as the fix;
+screenshot shows pill/overlay, hidden at most a barely-visible dot; same-origin reload
 → bridge returns; cross-origin nav → pause hint, icon click restores;
 Stop → element gone (check via Muse asking / DevTools); fullscreen
 overlay invisibility noted; class clicks pass through overlay
